@@ -10,18 +10,33 @@ This contains everything you need to run your app locally.
 
 **Prerequisites:** Node.js and MySQL 8.0. The backend entry point is `server/index.js`; `npm run dev` already starts that file.
 
-Run these commands from the project root in **Command Prompt**:
+From **PowerShell**, run these commands from the project root. If MySQL Server is installed as a Windows service, start its actual service name from an elevated terminal; with XAMPP, start MySQL in the XAMPP Control Panel.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm install
+cmd.exe /c "mysql -u root -p < server\db\schema.sql"
+cmd.exe /c "mysql -u root -p < server\db\seed.sql"
+npm run dev
+```
+
+If `mysql` is not on PATH and you use XAMPP, replace `mysql` in the two commands with `C:\xampp\mysql\bin\mysql.exe`. If the database exists but `loan_import_batches` is missing, run:
+
+```powershell
+cmd.exe /c "mysql -u root -p sneham_auto_finance < server\db\migrations\003_loan_import_batches.sql"
+```
+
+The equivalent commands from **Command Prompt** are:
 
 ```bat
-net start MySQL80
 if not exist .env copy .env.example .env
 notepad .env
 npm install
 mysql -u root -p < server\db\schema.sql
 mysql -u root -p < server\db\seed.sql
-mysql -u root -p auto360_erp < server\db\migrations\001_branch_book_scope.sql
-mysql -u root -p auto360_erp < server\db\migrations\002_vehicle_condition_fields.sql
-mysql -u root -p auto360_erp < server\db\migrations\003_loan_import_batches.sql
+mysql -u root -p sneham_auto_finance < server\db\migrations\001_branch_book_scope.sql
+mysql -u root -p sneham_auto_finance < server\db\migrations\002_vehicle_condition_fields.sql
+mysql -u root -p sneham_auto_finance < server\db\migrations\003_loan_import_batches.sql
 node server\syntax-check.js
 npm run build
 npm run dev

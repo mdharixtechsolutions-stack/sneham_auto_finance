@@ -78,7 +78,7 @@ export async function assertDatabaseSchema() {
   const missing = requiredTables.filter((table) => !found.has(table));
   if (missing.length) {
     const migrationHint = missing.includes('loan_import_batches')
-      ? ' Apply server/db/migrations/003_loan_import_batches.sql or re-import server/db/schema.sql.'
+      ? ' Apply server/db/migrations/003_loan_import_batches.sql to the configured database (sneham_auto_finance), or re-import server/db/schema.sql.'
       : ' Import server/db/schema.sql.';
     throw new Error(`MySQL schema is incomplete. Missing table(s): ${missing.join(', ')}.${migrationHint}`);
   }

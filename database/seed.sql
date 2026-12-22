@@ -1,6 +1,6 @@
 -- Non-secret master data. On first backend startup, the application bootstraps
 -- the remaining domain collections transactionally (or migrates legacy v7 data).
-USE auto360_erp;
+USE sneham_auto_finance;
 
 INSERT INTO branches (id, code, name, status, payload)
 VALUES ('BR-1', 'HO', 'Head Office', 'active',

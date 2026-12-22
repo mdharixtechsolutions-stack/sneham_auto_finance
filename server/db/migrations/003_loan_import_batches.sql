@@ -1,4 +1,4 @@
-USE auto360_erp;
+USE sneham_auto_finance;
 
 CREATE TABLE IF NOT EXISTS loan_import_batches (
   id VARCHAR(191) PRIMARY KEY,

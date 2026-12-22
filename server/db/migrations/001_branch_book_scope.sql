@@ -1,4 +1,4 @@
-USE auto360_erp;
+USE sneham_auto_finance;
 
 DROP PROCEDURE IF EXISTS add_scope_column_if_missing;
 DROP PROCEDURE IF EXISTS replace_scope_index;

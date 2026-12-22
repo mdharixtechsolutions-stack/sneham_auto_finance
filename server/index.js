@@ -3372,12 +3372,13 @@ export async function start() {
     const database = process.env.DB_NAME || '(not set)';
     console.error('MySQL startup check failed.');
     console.error(`DB_HOST=${host} DB_PORT=${port} DB_NAME=${database}`);
-    console.error('Windows service (elevated Command Prompt): net start MySQL80');
+    console.error('Start MySQL first: use the XAMPP Control Panel, or run the installed Windows MySQL service from an elevated Command Prompt.');
     console.error('XAMPP: run C:\\xampp\\xampp-control.exe and click Start beside MySQL.');
-    console.error('From the project root, import schema and seed in Command Prompt:');
-    console.error('  mysql -u root -p < server\\db\\schema.sql');
-    console.error('  mysql -u root -p < server\\db\\seed.sql');
-    console.error('If using XAMPP: C:\\xampp\\mysql\\bin\\mysql.exe -u root -p < server\\db\\schema.sql (then repeat for seed.sql).');
+    console.error('From PowerShell in the project root, import the schema (creates sneham_auto_finance):');
+    console.error('  cmd.exe /c "mysql -u root -p < server\\db\\schema.sql"');
+    console.error('Then import seed data: cmd.exe /c "mysql -u root -p < server\\db\\seed.sql"');
+    console.error('If loan_import_batches is still missing: cmd.exe /c "mysql -u root -p sneham_auto_finance < server\\db\\migrations\\003_loan_import_batches.sql"');
+    console.error('For XAMPP, replace mysql with C:\\xampp\\mysql\\bin\\mysql.exe in those commands.');
     console.error('Confirm DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, and DB_NAME in .env.');
     throw error;
   }

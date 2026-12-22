@@ -1,4 +1,4 @@
-USE auto360_erp;
+USE sneham_auto_finance;
 
 DROP PROCEDURE IF EXISTS add_vehicle_column_if_missing;
 DROP PROCEDURE IF EXISTS add_vehicle_index_if_missing;
