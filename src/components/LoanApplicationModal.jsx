@@ -40,15 +40,15 @@ export default function LoanApplicationModal({ loan, data, onClose, onOpenCollec
         <div className="flex flex-wrap justify-between items-start gap-4 border-b-2 border-blue-700 pb-4">
           <div className="flex items-start gap-3">
             {company.logoUrl ? (
-              <img src={company.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-contain" />
+              <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-contain" />
             ) : (
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center shrink-0">
                 <CarFront className="w-6 h-6" />
               </div>
             )}
             <div>
-              <div className="text-xl font-extrabold text-blue-800 tracking-tight">{company.name || '360Auto Finance'}</div>
-              <div className="text-[11px] font-semibold text-slate-600">{company.legalName || '360Auto Asset & Vehicle Finance Pvt. Ltd.'}</div>
+              <div className="text-xl font-extrabold text-blue-800 tracking-tight">{company.name || 'SNEHAM AUTO FINANCE'}</div>
+              <div className="text-[11px] font-semibold text-slate-600">{company.legalName || 'SNEHAM AUTO FINANCE Asset & Vehicle Finance Pvt. Ltd.'}</div>
               <div className="text-[10.5px] text-slate-500 mt-0.5">{company.address} · Ph: {company.phone}</div>
               <div className="text-[10.5px] text-slate-500 font-mono">GSTIN: {company.gstin} · License: {company.rbiLicenseNo}</div>
             </div>
@@ -97,7 +97,7 @@ export default function LoanApplicationModal({ loan, data, onClose, onOpenCollec
             </table>
             <div className="sm:col-span-3 border border-slate-300 rounded-lg p-2 flex flex-col items-center justify-center bg-slate-50 min-h-[110px]">
               {loan.media?.customerPhoto || cust?.photoUrl ? (
-                <img src={loan.media?.customerPhoto || cust?.photoUrl} alt="Applicant" className="h-24 w-20 object-cover rounded border border-slate-200" />
+                <img loading="lazy" decoding="async" src={loan.media?.customerPhoto || cust?.photoUrl} alt="Applicant" className="h-24 w-20 object-cover rounded border border-slate-200" />
               ) : (
                 <div className="h-24 w-20 border border-dashed border-slate-400 flex items-center justify-center text-[10px] text-slate-400 text-center px-1">
                   Passport Size Photo
@@ -204,7 +204,7 @@ export default function LoanApplicationModal({ loan, data, onClose, onOpenCollec
           <p>
             I/We hereby declare that all particulars, KYC documents, asset details, and income disclosures submitted above are true and complete.
             I/We agree to abide by the repayment schedule, overdue penalty charges, repossession/hypothecation terms, and branch jurisdiction of{' '}
-            <strong>{company.name || '360Auto Finance'}</strong> until full settlement and issuance of the official NOC.
+            <strong>{company.name || 'SNEHAM AUTO FINANCE'}</strong> until full settlement and issuance of the official NOC.
           </p>
         </section>
 
@@ -212,7 +212,7 @@ export default function LoanApplicationModal({ loan, data, onClose, onOpenCollec
         <section className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-dashed border-slate-300">
           <div className="text-center">
             {loan.media?.signature ? (
-              <img src={loan.media.signature} alt="Applicant Signature" className="h-14 mx-auto object-contain mb-1" />
+              <img loading="lazy" decoding="async" src={loan.media.signature} alt="Applicant Signature" className="h-14 mx-auto object-contain mb-1" />
             ) : (
               <div className="h-14 mb-1" />
             )}
@@ -220,7 +220,7 @@ export default function LoanApplicationModal({ loan, data, onClose, onOpenCollec
           </div>
           <div className="text-center">
             {loan.media?.thumbScan ? (
-              <img src={loan.media.thumbScan} alt="Thumb Impression" className="h-14 mx-auto object-contain mb-1" />
+              <img loading="lazy" decoding="async" src={loan.media.thumbScan} alt="Thumb Impression" className="h-14 mx-auto object-contain mb-1" />
             ) : (
               <div className="h-14 w-16 mx-auto mb-1 border border-dashed border-slate-400 rounded flex items-center justify-center text-[9.5px] text-slate-400">
                 Thumb Box

@@ -48,9 +48,9 @@ export default function NocForm35Modal({ loan, customer, company, onClose }) {
         <div className="flex-1 overflow-y-auto p-6 space-y-5 bg-white">
           <div className="text-center border-b border-slate-200 pb-4">
             {company?.logoUrl && (
-              <img src={company.logoUrl} alt="" className="mx-auto mb-2 h-12 w-12 object-contain" />
+              <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="mx-auto mb-2 h-12 w-12 object-contain" />
             )}
-            <div className="text-lg font-extrabold text-blue-700">{company?.legalName || '360Auto Motor & Asset Finance Pvt. Ltd.'}</div>
+            <div className="text-lg font-extrabold text-blue-700">{company?.legalName || 'SNEHAM AUTO FINANCE'}</div>
             <div className="text-xs text-slate-500 mt-0.5">{company?.address} · Phone: {company?.phone}</div>
             <div className="mt-2 inline-block px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg">
               NO OBJECTION CERTIFICATE & FORM 35 · {nocNumber}
@@ -74,7 +74,7 @@ export default function NocForm35Modal({ loan, customer, company, onClose }) {
           <p className="text-xs leading-relaxed text-slate-700">
             This is to certify that the hire-purchase / hypothecation agreement under Loan Account <strong>{loan.loanNo}</strong> has been fully settled and closed.
             We have no objection to the concerned Regional Transport Office (RTO) / Sub-Registrar cancelling the hypothecation endorsement in favor of{' '}
-            <strong>{company?.name || '360Auto Finance'}</strong>.
+            <strong>{company?.name || 'SNEHAM AUTO FINANCE'}</strong>.
           </p>
 
           <div className="space-y-2 no-print">
@@ -96,7 +96,7 @@ export default function NocForm35Modal({ loan, customer, company, onClose }) {
 
           <div className="pt-8 grid grid-cols-2 gap-8 text-xs text-slate-600">
             <div className="border-t border-slate-300 pt-2 text-center">Borrower Acknowledgement</div>
-            <div className="border-t border-slate-300 pt-2 text-center">Authorised Signatory · {company?.name || '360Auto'}</div>
+            <div className="border-t border-slate-300 pt-2 text-center">Authorised Signatory · {company?.name || 'SNEHAM AUTO FINANCE'}</div>
           </div>
         </div>
       </div>

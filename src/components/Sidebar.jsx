@@ -63,6 +63,8 @@ export const NAV_ITEMS = [
     labelKey: 'reports',
     icon: BarChart3,
     children: [
+      { id: 'reports-demand-collection', labelKey: 'demandCollectionReport' },
+      { id: 'reports-today-collections', labelKey: 'todayCollectionsReport' },
       { id: 'reports-active', labelKey: 'activeLoanReport' },
       { id: 'reports-closed', labelKey: 'closedLoanReport' },
       { id: 'reports-agent', labelKey: 'agentReports' },
@@ -158,7 +160,7 @@ export default function Sidebar({
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-sm shrink-0">
               {companyLogoUrl ? (
-                <img src={companyLogoUrl} alt="" className="w-full h-full rounded-xl object-contain bg-white" />
+                <img loading="lazy" decoding="async" src={companyLogoUrl} alt="" className="w-full h-full rounded-xl object-contain bg-white" />
               ) : (
                 <CarFront className="w-5 h-5" />
               )}
@@ -292,7 +294,7 @@ export default function Sidebar({
 
         {!collapsed && (
           <div className="p-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between shrink-0">
-            <span>360Auto ERP v6</span>
+            <span>SNEHAM AUTO FINANCE v6</span>
             <span className="font-mono text-emerald-700 font-semibold">Live</span>
           </div>
         )}

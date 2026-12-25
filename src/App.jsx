@@ -42,7 +42,7 @@ import AccountsViews from './views/AccountsViews.jsx';
 import StaffViews from './views/StaffViews.jsx';
 import SettingsViews from './views/SettingsViews.jsx';
 import { LANGUAGES, useT } from './i18n/translations.js';
-import { api, setAuthToken } from './services/api.js';
+import { api, hasStoredSession, setAuthToken } from './services/api.js';
 import { filterRecords } from './services/query.js';
 import { getVehicleCondition, normalizeSearchText } from './utils/vehicleCondition.js';
 import { formatINR } from './utils/financeEngine.js';
@@ -60,7 +60,7 @@ function MobilePreviewModal({ data, onClose }) {
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <Smartphone className="w-4 h-4 text-blue-600" />
-            360Auto Android Companion Preview
+            SNEHAM AUTO FINANCE Android Companion Preview
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
             <X className="w-4 h-4" />
@@ -91,7 +91,7 @@ function MobilePreviewModal({ data, onClose }) {
 
           <div className="mx-auto w-[300px] bg-white border-[6px] border-slate-200 rounded-[28px] p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between">
-              <div className="text-sm font-extrabold text-blue-700">360Auto</div>
+              <div className="text-sm font-extrabold text-blue-700">SNEHAM AUTO FINANCE</div>
               <div className="text-[10.5px] font-semibold text-emerald-700 uppercase">
                 {role === 'admin' ? 'Admin' : 'Agent'}
               </div>
@@ -160,14 +160,52 @@ function MobilePreviewModal({ data, onClose }) {
   );
 }
 
+const VIEW_GROUPS = new Set(['master', 'loan', 'pending', 'reports', 'accounts', 'staff', 'settings']);
+const SIMPLE_VIEWS = new Set(['dashboard', 'billing', 'customer']);
+
+function viewIdToPath(viewId) {
+  if (!viewId || viewId === 'dashboard') return '/dashboard';
+  if (SIMPLE_VIEWS.has(viewId)) return `/${viewId}`;
+  const dashIdx = viewId.indexOf('-');
+  if (dashIdx > 0) {
+    const group = viewId.slice(0, dashIdx);
+    const sub = viewId.slice(dashIdx + 1);
+    if (VIEW_GROUPS.has(group) && sub) return `/${group}/${sub}`;
+  }
+  return `/${viewId}`;
+}
+
+function pathToViewId(pathname) {
+  if (!pathname || pathname === '/' || pathname === '/login') return 'dashboard';
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '' || clean === '/dashboard') return 'dashboard';
+  const parts = clean.slice(1).split('/').filter(Boolean);
+  if (parts.length === 1 && SIMPLE_VIEWS.has(parts[0])) return parts[0];
+  if (parts.length >= 2 && VIEW_GROUPS.has(parts[0])) {
+    return `${parts[0]}-${parts.slice(1).join('-')}`;
+  }
+  return 'dashboard';
+}
+
 export default function App() {
   const [data, setData] = useState(null);
   const stateRequestIdRef = useRef(0);
   const stateAbortControllerRef = useRef(null);
   const [loading, setLoading] = useState(true);
-  const [activeView, setActiveView] = useState('dashboard');
-  // Exact rule: collapsed dropdowns by default
-  const [openGroups, setOpenGroups] = useState({});
+  const [activeView, setActiveView] = useState(() => {
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/loans/')) {
+      return pathToViewId(window.location.pathname);
+    }
+    return 'dashboard';
+  });
+  // Exact rule: collapsed dropdowns by default (expand active group on direct URL load)
+  const [openGroups, setOpenGroups] = useState(() => {
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/loans/')) {
+      const initialView = pathToViewId(window.location.pathname);
+      if (initialView.includes('-')) return { [initialView.split('-')[0]]: true };
+    }
+    return {};
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lang, setLang] = useState('en');
@@ -284,8 +322,22 @@ export default function App() {
     try {
       const status = await api.get('/auth/status');
       setAuthStatus(status);
+      if (hasStoredSession()) {
+        try {
+          const state = await api.get('/state');
+          setData(state);
+          setIsAuthenticated(true);
+          if (state?.user?.roleSlug) {
+            setRoleView(['superadmin', 'admin', 'manager'].includes(state.user.roleSlug) ? 'admin' : 'staff');
+          }
+          await cacheAppState(state).catch(() => {});
+        } catch {
+          setAuthToken(null);
+          setIsAuthenticated(false);
+        }
+      }
     } catch (err) {
-      showToast(err.message || 'Unable to connect to 360Auto API.', 'error');
+      showToast(err.message || 'Unable to connect to SNEHAM AUTO FINANCE API.', 'error');
     } finally {
       setLoading(false);
     }
@@ -306,8 +358,19 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      const m = window.location.pathname.match(/^\/loans\/([^/]+)/);
-      setFullViewLoanId(m ? decodeURIComponent(m[1]) : null);
+      const p = window.location.pathname;
+      const m = p.match(/^\/loans\/([^/]+)/);
+      if (m) {
+        setFullViewLoanId(decodeURIComponent(m[1]));
+      } else {
+        setFullViewLoanId(null);
+        const nextView = pathToViewId(p);
+        setActiveView(nextView);
+        if (nextView.includes('-')) {
+          const grp = nextView.split('-')[0];
+          setOpenGroups((prev) => ({ ...prev, [grp]: true }));
+        }
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -325,18 +388,25 @@ export default function App() {
 
   const handleBackFromLoan = useCallback(() => {
     setFullViewLoanId(null);
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/loans/')) {
-      window.history.pushState({}, '', '/');
+    const targetView = previousView || 'dashboard';
+    if (typeof window !== 'undefined') {
+      const nextPath = viewIdToPath(targetView);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({ viewId: targetView }, '', nextPath);
+      }
     }
-    if (previousView) setActiveView(previousView);
+    setActiveView(targetView);
   }, [previousView]);
 
   const handleTriggerReLoan = useCallback((prefill) => {
     setFullViewLoanId(null);
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/loans/')) {
-      window.history.pushState({}, '', '/');
-    }
     const targetView = prefill?.loanType === 'mortgage' ? 'loan-mortgage' : 'loan-vehicle';
+    if (typeof window !== 'undefined') {
+      const nextPath = viewIdToPath(targetView);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({ viewId: targetView }, '', nextPath);
+      }
+    }
     setReLoanPrefill(prefill);
     setActiveView(targetView);
     setOpenGroups((prev) => ({ ...prev, loan: true }));
@@ -348,8 +418,11 @@ export default function App() {
 
   const handleNavigate = (viewId) => {
     setFullViewLoanId(null);
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/loans/')) {
-      window.history.pushState({}, '', '/');
+    if (typeof window !== 'undefined') {
+      const nextPath = viewIdToPath(viewId);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({ viewId }, '', nextPath);
+      }
     }
     setActiveView(viewId);
     if (viewId.includes('-')) {
@@ -473,7 +546,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#EAF4FF] flex items-center justify-center p-6">
         <div className="bg-white border border-blue-100 rounded-2xl px-8 py-6 text-center shadow-sm">
-          <div className="text-lg font-extrabold text-[#062B65]">360Auto Finance</div>
+          <div className="text-lg font-extrabold text-[#062B65]">SNEHAM AUTO FINANCE</div>
           <div className="text-xs text-slate-500 mt-1">Preparing secure branch sign-in...</div>
         </div>
       </div>
@@ -501,7 +574,7 @@ export default function App() {
     if (!data) {
       return (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
-          <div className="text-base font-bold text-slate-900">Sign in to access 360Auto ERP</div>
+          <div className="text-base font-bold text-slate-900">Sign in to access SNEHAM AUTO FINANCE</div>
           <button type="button" onClick={() => setAuthModalOpen(true)} className="mt-4 px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-xl cursor-pointer">
             Open Sign In
           </button>
@@ -636,11 +709,11 @@ export default function App() {
 
             <div className="hidden sm:flex items-center gap-2 min-w-0 max-w-[190px] shrink-0">
               {data?.company?.logoUrl ? (
-                <img src={data.company.logoUrl} alt="" className="w-8 h-8 rounded-lg border border-slate-200 bg-white object-contain shrink-0" />
+                <img loading="lazy" decoding="async" src={data.company.logoUrl} alt="" className="w-8 h-8 rounded-lg border border-slate-200 bg-white object-contain shrink-0" />
               ) : (
                 <CarFront className="w-5 h-5 text-blue-600 shrink-0" />
               )}
-              <span className="truncate text-xs font-bold text-slate-800">{data?.company?.name || '360Auto Finance'}</span>
+              <span className="truncate text-xs font-bold text-slate-800">{data?.company?.name || 'SNEHAM AUTO FINANCE'}</span>
             </div>
 
             <div className="relative max-w-md w-full min-w-0 max-2xl:flex-1">
@@ -806,7 +879,7 @@ export default function App() {
               aria-label={t('lockApp')}
             >
               {data?.user?.avatarUrl ? (
-                <img src={data.user.avatarUrl} alt="" aria-hidden="true" className="w-5 h-5 rounded-full object-cover" />
+                <img loading="lazy" decoding="async" src={data.user.avatarUrl} alt="" aria-hidden="true" className="w-5 h-5 rounded-full object-cover" />
               ) : (
                 <LogIn className="w-3.5 h-3.5" />
               )}

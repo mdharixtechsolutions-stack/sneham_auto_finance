@@ -1,8 +1,25 @@
 import { buildQueryString } from './query.js';
 
-// JWT held strictly in JavaScript memory (never localStorage/sessionStorage)
-let authToken = null;
-let refreshToken = null;
+const SESSION_STORAGE_KEY = 'sneham_auto_finance_session_v1';
+
+function readStoredSession() {
+  if (typeof window === 'undefined') return { token: null, refreshToken: null };
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return { token: null, refreshToken: null };
+    const parsed = JSON.parse(raw);
+    return {
+      token: typeof parsed?.token === 'string' && parsed.token ? parsed.token : null,
+      refreshToken: typeof parsed?.refreshToken === 'string' && parsed.refreshToken ? parsed.refreshToken : null,
+    };
+  } catch {
+    return { token: null, refreshToken: null };
+  }
+}
+
+const initialSession = readStoredSession();
+let authToken = initialSession.token;
+let refreshToken = initialSession.refreshToken;
 let refreshPromise = null;
 
 const interceptors = {
@@ -29,10 +46,25 @@ export function setAuthToken(token, nextRefreshToken) {
   } else if (typeof nextRefreshToken === 'string') {
     refreshToken = nextRefreshToken || null;
   }
+  if (typeof window !== 'undefined') {
+    try {
+      if (authToken) {
+        window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ token: authToken, refreshToken }));
+      } else {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota/privacy errors
+    }
+  }
 }
 
 export function getAuthToken() {
   return authToken;
+}
+
+export function hasStoredSession() {
+  return Boolean(authToken || refreshToken);
 }
 
 export function addApiInterceptor(interceptor) {

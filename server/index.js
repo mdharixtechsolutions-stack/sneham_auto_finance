@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import helmet from 'helmet';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +39,7 @@ import { validateConfig } from './config.js';
 import { authenticate } from './middleware/auth.js';
 import { authorize, requireRoles } from './middleware/rbac.js';
 import { decodeCompanyLogoDataUrl } from './lib/companyLogo.js';
+import { optimizeImageBuffer } from './lib/imageOptimizer.js';
 import { generateBranchCode } from '../shared/branchCode.js';
 import { formatApkSize, inspectApkDirectory, isSafeHttpsUrl } from './lib/apkRelease.js';
 import {
@@ -80,8 +82,8 @@ import { applyEmiOverrides } from '../shared/emiSchedule.js';
 export const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const DEMO_MODE_ENABLED = false;
-const DEFAULT_ADMIN_USERNAME = 'admin123';
-const DEFAULT_ADMIN_PASSWORD = '123456';
+const DEFAULT_ADMIN_USERNAME = 'sneham_admin';
+const DEFAULT_ADMIN_PASSWORD = 'Sneham@2026';
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.join(SERVER_DIR, 'uploads');
 
@@ -139,17 +141,119 @@ async function validateScopedLoanImport(connection, rawRows, scope, defaultLoanT
   });
 }
 
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  hsts: { maxAge: 31536000, includeSubDomains: true },
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR, {
   dotfiles: 'deny',
   index: false,
   maxAge: '1d',
 }));
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  next();
-});
+function classifyDbError(error) {
+  const code = String(error?.code || '');
+  const message = String(error?.message || '');
+  if (code === 'ER_DUP_ENTRY') {
+    const keyMatch = message.match(/for key '([^']+)'/i);
+    const collection = keyMatch ? keyMatch[1].split('.')[0] : 'unknown';
+    return {
+      status: 409,
+      code: 'DB_DUPLICATE_ENTRY',
+      collection,
+      publicMessage: `A record with the same unique value already exists in ${collection}.`,
+    };
+  }
+  if ([
+    'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST', 'ECONNREFUSED',
+    'ECONNRESET', 'EPIPE', 'ER_LOCK_WAIT_TIMEOUT', 'ER_CON_COUNT_ERROR',
+  ].includes(code)) {
+    return {
+      status: 503,
+      code: 'DB_UNAVAILABLE',
+      collection: 'mysql',
+      publicMessage: 'Database is temporarily unavailable or timed out. Please retry shortly.',
+    };
+  }
+  return {
+    status: 500,
+    code: code || 'DB_TRANSACTION_ERROR',
+    collection: 'unknown',
+    publicMessage: 'Unable to complete the database operation. Please retry.',
+  };
+}
+
+function logDbError(error, req, meta = {}) {
+  const info = classifyDbError(error);
+  const payload = {
+    level: 'error',
+    event: 'db_error',
+    timestamp: new Date().toISOString(),
+    errorCode: error?.code || info.code,
+    errno: error?.errno ?? null,
+    sqlState: error?.sqlState ?? null,
+    collection: meta.collection || info.collection,
+    branchCode: meta.branchCode || req?.scope?.branchCode || req?.user?.activeBranchCode || req?.body?.branchId || null,
+    method: req?.method || null,
+    route: req?.path || null,
+    message: String(error?.message || '').replace(/password|token|secret/gi, '[REDACTED]'),
+  };
+  console.error(JSON.stringify(payload));
+  return info;
+}
+
+async function recordAuthEvent(branchScopedUser, branch, statusLabel) {
+  const nowIso = new Date().toISOString();
+  const loggedAt = nowIso.replace('T', ' ').slice(0, 19);
+  const loginId = `LGN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const auditId = `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const branchId = branch?.id || branchScopedUser.branchId || 'BR-1';
+  const branchCode = branch?.code || '';
+  const loginPayload = {
+    id: loginId,
+    userId: branchScopedUser.id,
+    username: branchScopedUser.username || branchScopedUser.email || '',
+    fullName: branchScopedUser.fullName || '',
+    roleSlug: branchScopedUser.roleSlug || '',
+    branchId,
+    method: 'Password / JWT',
+    device: `Web Desktop${branchCode ? ` · ${branchCode}` : ''}`,
+    status: statusLabel,
+    loggedInAt: loggedAt,
+  };
+  const auditPayload = {
+    id: auditId,
+    userId: branchScopedUser.id,
+    userName: branchScopedUser.fullName || branchScopedUser.username || '',
+    moduleKey: 'staff',
+    action: statusLabel === 'success' ? 'LOGIN' : 'LOGIN_FAILED',
+    entity: branchScopedUser.email || branchScopedUser.username || '',
+    details: `Sign-in ${statusLabel} via credentials${branchCode ? ` · Branch ${branchCode}` : ''}`,
+    branchId,
+    timestamp: nowIso,
+  };
+
+  try {
+    await withTransaction(async (connection) => {
+      await connection.execute(
+        'INSERT INTO login_history (id, branch_id, user_id, logged_in_at, method, status, payload) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [loginId, branchId, branchScopedUser.id, loggedAt, 'Password / JWT', statusLabel, JSON.stringify(loginPayload)],
+      );
+      if (statusLabel === 'success') {
+        await connection.execute(
+          'INSERT INTO audit_logs (id, branch_id, book_type, user_id, action, entity, payload) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [auditId, branchId, 'accounted', branchScopedUser.id, 'LOGIN', auditPayload.entity, JSON.stringify(auditPayload)],
+        );
+      }
+    });
+  } catch (err) {
+    // Non-blocking: audit log failure must never prevent authentication
+    logDbError(err, { method: 'POST', path: '/api/auth/login' }, { collection: 'login_history', branchCode });
+  }
+}
+
 app.use((req, res, next) => {
   const sendJson = res.json.bind(res);
   res.json = (body) => {
@@ -159,10 +263,10 @@ app.use((req, res, next) => {
     return waitForPendingSave()
     .then(() => sendJson(scopedBody))
     .catch((error) => {
-      console.error(`MySQL transaction failed: ${error.message}`);
+      const info = logDbError(error, req);
       if (res.headersSent) return res;
-      res.status(500);
-      return sendJson({ error: 'Database transaction failed.' });
+      res.status(info.status);
+      return sendJson({ error: info.publicMessage, code: info.code });
     });
   };
   next();
@@ -179,7 +283,7 @@ app.get('/api/public/branding', (req, res) => {
   const company = getState().company || {};
   res.setHeader('Cache-Control', 'no-store');
   res.json({
-    name: company.name || '360Auto Finance',
+    name: company.name || 'SNEHAM AUTO FINANCE',
     logoUrl: company.logoUrl || '',
   });
 });
@@ -229,44 +333,46 @@ app.post('/api/auth/setup', (req, res) => {
   });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const db = getState();
-  const { email, username, password, branchId } = req.body || {};
-  const identifier = String(username || email || '').trim().toLowerCase();
-  const user = identifier === DEFAULT_ADMIN_USERNAME
-    ? db.users.find((candidate) => ['superadmin', 'admin'].includes(candidate.roleSlug))
-    : findUserByIdentifier(db, identifier);
-  if (!user) return res.status(401).json({ error: 'Invalid credentials.' });
-  if (user.isLocked) return res.status(403).json({ error: 'Account locked by Administrator.' });
-  const { branch, error: branchErr } = resolveLoginBranch(db, branchId, user.branchId, user);
-  if (branchErr) return res.status(400).json({ error: branchErr });
-  const envPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
-  const isSuper = user.roleSlug === 'superadmin' || user.roleSlug === 'admin';
-  const ok = (isSuper && identifier === DEFAULT_ADMIN_USERNAME && password === DEFAULT_ADMIN_PASSWORD)
-    || (isSuper && envPass && password === envPass)
-    || (isSuper && user.passwordHash && verifyPassword(password, user.passwordHash));
-  if (!ok) {
-    logLogin({ ...user, activeBranchId: branch?.id || user.branchId }, 'Password / JWT', `Web Desktop${branch ? ` · ${branch.code}` : ''}`, 'failed');
-    persistState();
-    return res.status(401).json({ error: 'Invalid username or password.' });
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const db = getState();
+    const { email, username, password, branchId } = req.body || {};
+    const identifier = String(username || email || '').trim().toLowerCase();
+    const user = identifier === DEFAULT_ADMIN_USERNAME
+      ? db.users.find((candidate) => ['superadmin', 'admin'].includes(candidate.roleSlug))
+      : findUserByIdentifier(db, identifier);
+    if (!user) return res.status(401).json({ error: 'Invalid credentials.', code: 'INVALID_CREDENTIALS' });
+    if (user.isLocked) return res.status(403).json({ error: 'Account locked by Administrator.', code: 'ACCOUNT_LOCKED' });
+    const { branch, error: branchErr } = resolveLoginBranch(db, branchId, user.branchId, user);
+    if (branchErr) return res.status(403).json({ error: branchErr, code: 'BRANCH_MISMATCH' });
+    const envPass = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
+    const isSuper = user.roleSlug === 'superadmin' || user.roleSlug === 'admin';
+    const ok = (isSuper && identifier === DEFAULT_ADMIN_USERNAME && password === DEFAULT_ADMIN_PASSWORD)
+      || (isSuper && envPass && password === envPass)
+      || (isSuper && user.passwordHash && verifyPassword(password, user.passwordHash));
+    const branchScopedUser = { ...user, activeBranchId: branch?.id || user.branchId };
+    if (!ok) {
+      await recordAuthEvent(branchScopedUser, branch, 'failed');
+      return res.status(401).json({ error: 'Invalid username or password.', code: 'INVALID_CREDENTIALS' });
+    }
+    await recordAuthEvent(branchScopedUser, branch, 'success');
+    const safeUser = {
+      ...sanitizeUser(user),
+      branchId: branch?.id || user.branchId,
+      activeBranchId: branch?.id || user.branchId,
+      activeBranchCode: branch?.code || '',
+      activeBranchName: branch?.name || '',
+    };
+    const tokens = issueAuthTokens(user, branch, false);
+    return res.status(200).send({
+      ...tokens,
+      user: safeUser,
+      branch,
+    });
+  } catch (error) {
+    const info = logDbError(error, req, { collection: 'users' });
+    return res.status(info.status).send({ error: info.publicMessage, code: info.code });
   }
-  const branchScopedUser = { ...user, activeBranchId: branch?.id || user.branchId };
-  logAudit(branchScopedUser, { moduleKey: 'staff', action: 'LOGIN', entity: user.email, details: `Signed in via credentials${branch ? ` · Branch ${branch.code}` : ''}` });
-  logLogin(branchScopedUser, 'Password / JWT', `Web Desktop${branch ? ` · ${branch.code}` : ''}`, 'success');
-  persistState();
-  const safeUser = {
-    ...sanitizeUser(user),
-    branchId: branch?.id || user.branchId,
-    activeBranchId: branch?.id || user.branchId,
-    activeBranchCode: branch?.code || '',
-    activeBranchName: branch?.name || '',
-  };
-  const tokens = issueAuthTokens(user, branch, false);
-  res.json({
-    ...tokens,
-    user: safeUser,
-    branch,
-  });
 });
 
 app.post('/api/auth/demo-session', authenticate, (req, res) => {
@@ -1189,11 +1295,73 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
     createdAt: new Date().toISOString(),
   };
 
+  const isOldLoan = Boolean(b.isOldLoan);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const disbursementDate = isOldLoan && isValidIsoDate(String(b.disbursementDate || '').trim())
+    ? String(b.disbursementDate).trim()
+    : todayIso;
+  const oldLoanBookRef = isOldLoan ? String(b.oldLoanBookRef || '').trim() : '';
+  const requestedPaidEmis = isOldLoan
+    ? Math.max(0, Math.min(calc.schedule.length, Math.floor(Number(b.oldLoanPaidEmis) || 0)))
+    : 0;
+
+  let finalSchedule;
+  let outstandingPrincipal;
+  let outstandingInterest;
+  let dpdDays = 0;
+  let loanStatus = 'active';
+
+  if (isOldLoan) {
+    finalSchedule = calc.schedule.map((row, idx) => {
+      if (idx < requestedPaidEmis) {
+        return {
+          ...row,
+          status: 'paid',
+          paidPrincipal: row.principalComponent,
+          paidInterest: row.interestComponent,
+          paidDate: row.dueDate,
+        };
+      }
+      if (row.dueDate < todayIso) {
+        return { ...row, status: 'overdue' };
+      }
+      if (row.dueDate === todayIso || idx === requestedPaidEmis) {
+        return { ...row, status: 'due' };
+      }
+      return { ...row, status: 'upcoming' };
+    });
+    const unpaidRows = finalSchedule.filter((row) => row.status !== 'paid');
+    outstandingPrincipal = roundMoney(unpaidRows.reduce((sum, row) => sum + (Number(row.principalComponent) || 0), 0));
+    outstandingInterest = roundMoney(unpaidRows.reduce((sum, row) => sum + (Number(row.interestComponent) || 0), 0));
+    const earliestOverdue = unpaidRows.find((row) => row.status === 'overdue');
+    if (earliestOverdue?.dueDate) {
+      const diffMs = new Date(`${todayIso}T00:00:00Z`).getTime() - new Date(`${earliestOverdue.dueDate}T00:00:00Z`).getTime();
+      dpdDays = Math.max(0, Math.floor(diffMs / 86400000));
+    }
+    if (unpaidRows.length === 0) loanStatus = 'closed';
+    else if (earliestOverdue) loanStatus = 'overdue';
+    else loanStatus = 'active';
+  } else {
+    finalSchedule = calc.schedule.map((r, i) => (i === 0 ? { ...r, status: 'due' } : r));
+    outstandingPrincipal = roundMoney(principal);
+    outstandingInterest = calc.totalInterest;
+  }
+
+  loan.isOldLoan = isOldLoan;
+  loan.oldLoanBookRef = oldLoanBookRef;
+  loan.oldLoanPaidEmis = requestedPaidEmis;
+  loan.outstandingPrincipal = outstandingPrincipal;
+  loan.outstandingInterest = outstandingInterest;
+  loan.dpdDays = dpdDays;
+  loan.status = loanStatus;
+  loan.disbursementDate = disbursementDate;
+  loan.schedule = finalSchedule;
+
   const disbursementMode = ['cash', 'bank', 'split'].includes(b.disbursementMode) ? b.disbursementMode : 'bank';
   const disbursementAmount = roundMoney(calc.netDisbursedAmount);
   const disbursedCash = disbursementMode === 'cash' ? disbursementAmount : (disbursementMode === 'split' ? roundMoney(Number(b.disbursedCashAmount) || 0) : 0);
   const disbursedBank = disbursementMode === 'bank' ? disbursementAmount : (disbursementMode === 'split' ? roundMoney(Number(b.disbursedBankAmount) || 0) : 0);
-  if (disbursementMode === 'split' && Math.abs(roundMoney(disbursedCash + disbursedBank) - disbursementAmount) > 0.01) {
+  if (!isOldLoan && disbursementMode === 'split' && Math.abs(roundMoney(disbursedCash + disbursedBank) - disbursementAmount) > 0.01) {
     return res.status(400).json({ error: 'For Split disbursement, Cash + Bank amounts must equal the Net Disbursement.' });
   }
 
@@ -1205,12 +1373,12 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
   db.loans.unshift(loan);
 
   // Track dealer commission payout pending if dealer linked
-  if (loan.dealerId && commissionAmt > commissionPaid) {
+  if (!isOldLoan && loan.dealerId && commissionAmt > commissionPaid) {
     const dealer = db.dealers.find((d) => d.id === loan.dealerId);
     if (dealer) dealer.payoutPending = roundMoney((dealer.payoutPending || 0) + (commissionAmt - commissionPaid));
   }
 
-  if (disbursedCash > 0) {
+  if (!isOldLoan && disbursedCash > 0) {
     postJournalEntry({
       type: 'disbursement',
       branchId: loan.branchId,
@@ -1221,7 +1389,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
       createdBy: req.user.fullName,
     });
   }
-  if (disbursedBank > 0) {
+  if (!isOldLoan && disbursedBank > 0) {
     postJournalEntry({
       type: 'disbursement',
       branchId: loan.branchId,
@@ -1232,7 +1400,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
       createdBy: req.user.fullName,
     });
   }
-  if (calc.preInterestDeducted > 0) {
+  if (!isOldLoan && calc.preInterestDeducted > 0) {
     postJournalEntry({
       type: 'income',
       branchId: loan.branchId,
@@ -1244,7 +1412,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
     });
   }
   const withheldFees = roundMoney(procFee + docFee);
-  if (withheldFees > 0) {
+  if (!isOldLoan && withheldFees > 0) {
     postJournalEntry({
       type: 'income',
       branchId: loan.branchId,
@@ -1257,7 +1425,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
   }
 
   // Auto-post Insurance Collected & Actual Spend ledgers for Vehicle Loans
-  if (loan.loanType === 'vehicle' && loan.vehicle) {
+  if (!isOldLoan && loan.loanType === 'vehicle' && loan.vehicle) {
     if (loan.vehicle.insuranceCollected > 0) {
       postJournalEntry({
         type: 'income',
@@ -2486,12 +2654,19 @@ app.post('/api/staff', authenticate, requireRoles('superadmin', 'admin', 'manage
   const db = getState();
   const b = req.body || {};
   if (!b.fullName || (!b.email && !b.username)) return res.status(400).json({ error: 'Staff name and email or username required.' });
-  const emailVal = b.email || `${b.username}@360auto.in`;
+  const emailVal = String(b.email || `${b.username}@snehamautofinance.in`).trim().toLowerCase();
+  const usernameVal = (b.username ? String(b.username).trim().toLowerCase() : emailVal.split('@')[0]).toLowerCase();
+  if (db.users.some((x) => String(x.email || '').trim().toLowerCase() === emailVal)) {
+    return res.status(409).json({ error: `A staff account with email "${emailVal}" already exists.` });
+  }
+  if (db.users.some((x) => String(x.username || '').trim().toLowerCase() === usernameVal)) {
+    return res.status(409).json({ error: `A staff account with username "${usernameVal}" already exists.` });
+  }
   const staff = {
     id: nextId('USR'),
     branchId: b.branchId || 'BR-1',
     employeeCode: `EMP-${String(db.users.length + 1).padStart(3, '0')}`,
-    username: b.username ? String(b.username).trim().toLowerCase() : emailVal.split('@')[0],
+    username: usernameVal,
     fullName: b.fullName,
     email: emailVal,
     phone: b.phone || '',
@@ -2516,11 +2691,19 @@ app.put('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin', 'man
   const db = getState();
   const u = db.users.find((x) => x.id === req.params.id);
   if (!u) return res.status(404).json({ error: 'Staff not found.' });
+  const nextEmail = req.body.email !== undefined ? String(req.body.email).trim().toLowerCase() : String(u.email || '').trim().toLowerCase();
+  const nextUsername = req.body.username ? String(req.body.username).trim().toLowerCase() : String(u.username || '').trim().toLowerCase();
+  if (nextEmail && db.users.some((x) => x.id !== u.id && String(x.email || '').trim().toLowerCase() === nextEmail)) {
+    return res.status(409).json({ error: `A staff account with email "${nextEmail}" already exists.` });
+  }
+  if (nextUsername && db.users.some((x) => x.id !== u.id && String(x.username || '').trim().toLowerCase() === nextUsername)) {
+    return res.status(409).json({ error: `A staff account with username "${nextUsername}" already exists.` });
+  }
   Object.assign(u, {
     branchId: req.body.branchId ?? u.branchId,
-    username: req.body.username ? String(req.body.username).trim().toLowerCase() : u.username,
+    username: nextUsername || u.username,
     fullName: req.body.fullName ?? u.fullName,
-    email: req.body.email ?? u.email,
+    email: nextEmail || u.email,
     phone: req.body.phone ?? u.phone,
     roleSlug: req.body.roleSlug ?? u.roleSlug,
     basicSalary: req.body.basicSalary !== undefined ? Number(req.body.basicSalary) : u.basicSalary,
@@ -2667,7 +2850,7 @@ app.put('/api/settings/company', authenticate, authorize('settings', 'edit'), (r
   res.json({ company: db.company, settings: db.settings });
 });
 
-app.post('/api/settings/company/logo', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.post('/api/settings/company/logo', authenticate, authorize('settings', 'edit'), async (req, res) => {
   let logo;
   try {
     logo = decodeCompanyLogoDataUrl(req.body?.dataUrl);
@@ -2675,10 +2858,12 @@ app.post('/api/settings/company/logo', authenticate, authorize('settings', 'edit
     return res.status(400).json({ error: error.message });
   }
 
+  const optimized = await optimizeImageBuffer(logo.buffer, { maxWidth: 800, maxHeight: 800, quality: 82 });
+  const ext = optimized.optimized ? optimized.extension : logo.extension;
   const companyUploadDir = path.join(UPLOADS_DIR, 'company');
   fs.mkdirSync(companyUploadDir, { recursive: true });
-  const filename = `${crypto.randomUUID()}.${logo.extension}`;
-  fs.writeFileSync(path.join(companyUploadDir, filename), logo.buffer, { flag: 'wx' });
+  const filename = `${crypto.randomUUID()}.${ext}`;
+  fs.writeFileSync(path.join(companyUploadDir, filename), optimized.buffer, { flag: 'wx' });
 
   const db = getState();
   db.company.logoUrl = `/uploads/company/${filename}`;
@@ -2759,7 +2944,7 @@ function resolveApkFilePath() {
   const envPath = process.env.APP_APK_FILE_PATH;
   const target = envPath
     ? path.resolve(process.cwd(), envPath)
-    : path.resolve(process.cwd(), process.env.APK_STORAGE_DIR || path.join('server', 'releases'), '360Auto-Admin.apk');
+    : path.resolve(process.cwd(), process.env.APK_STORAGE_DIR || path.join('server', 'releases'), 'SNEHAM AUTO FINANCE-Admin.apk');
   return target;
 }
 
@@ -2795,7 +2980,7 @@ function buildLatestApkMetadata(binary, externalUrl) {
   const available = sourceType !== 'none';
   return {
     available,
-    fileName: binary.valid ? binary.fileName : externalFileName || (available ? '360Auto-Admin.apk' : ''),
+    fileName: binary.valid ? binary.fileName : externalFileName || (available ? 'SNEHAM AUTO FINANCE-Admin.apk' : ''),
     sizeBytes: binary.valid ? binary.sizeBytes : null,
     sizeFormatted: binary.valid ? formatApkSize(binary.sizeBytes) : null,
     sha256: binary.valid ? binary.sha256 : null,
@@ -2830,7 +3015,7 @@ function sendApkNotReady(res, binary) {
 function sendVerifiedApk(res, next, binary, versionName = 'latest') {
   setApkNoStoreHeaders(res);
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-  const fileName = path.basename(binary.fileName || `360Auto-v${versionName}.apk`).replace(/["\r\n]/g, '_');
+  const fileName = path.basename(binary.fileName || `SNEHAM AUTO FINANCE-v${versionName}.apk`).replace(/["\r\n]/g, '_');
   res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
   res.setHeader('Content-Length', String(binary.sizeBytes));
   res.setHeader('X-APK-SHA256', binary.sha256);
@@ -2970,7 +3155,7 @@ app.put('/api/app-releases/config', authenticate, authorize('settings', 'edit'),
   db.mobileAppConfig = {
     ...current,
     packageId: req.body.packageId !== undefined ? String(req.body.packageId).trim() : (current.packageId || 'com.auto360.erp'),
-    appName: req.body.appName !== undefined ? String(req.body.appName).trim() : (current.appName || '360Auto ERP Mobile'),
+    appName: req.body.appName !== undefined ? String(req.body.appName).trim() : (current.appName || 'SNEHAM AUTO FINANCE'),
     downloadUrl: nextUrl,
     forceUpdate: req.body.forceUpdate !== undefined ? Boolean(req.body.forceUpdate) : Boolean(current.forceUpdate),
     minSupportedVersion: req.body.minSupportedVersion !== undefined ? String(req.body.minSupportedVersion).trim() : (current.minSupportedVersion || '2.0.0'),
@@ -3390,13 +3575,13 @@ export async function start() {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   }
-  const server = app.listen(PORT, '0.0.0.0', () => console.log(`360Auto ERP server running at http://localhost:${PORT}`));
+  const server = app.listen(PORT, '0.0.0.0', () => console.log(`SNEHAM AUTO FINANCE server running at http://localhost:${PORT}`));
   return server;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   start().catch(async (error) => {
-    console.error(`Failed to start 360Auto ERP: ${error.message}`);
+    console.error(`Failed to start SNEHAM AUTO FINANCE: ${error.message}`);
     await closeMySqlPool();
     process.exitCode = 1;
   });

@@ -95,13 +95,13 @@ export default function LoanImportModal({ open, data, loanType, onClose, onImpor
             <div className="text-xs text-blue-800">{branchName} · {bookLabel} · {loanType === 'mortgage' ? 'Mortgage loans' : 'Vehicle loans'}</div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondaryBtnCls} onClick={() => downloadCsv('360auto-loan-import-template.csv', LOAN_IMPORT_HEADERS, [])}>
+            <button type="button" className={secondaryBtnCls} onClick={() => downloadCsv('sneham-auto-finance-loan-import-template.csv', LOAN_IMPORT_HEADERS, [])}>
               <Download className="h-4 w-4" /> CSV Template
             </button>
             <button
               type="button"
               className={secondaryBtnCls}
-              onClick={() => downloadXlsx('360auto-loan-import-template.xlsx', 'Loans', LOAN_IMPORT_HEADERS, [])
+              onClick={() => downloadXlsx('sneham-auto-finance-loan-import-template.xlsx', 'Loans', LOAN_IMPORT_HEADERS, [])
                 .catch((downloadError) => setError(downloadError.message || 'Unable to create the XLSX template.'))}
             >
               <FileSpreadsheet className="h-4 w-4" /> XLSX Template

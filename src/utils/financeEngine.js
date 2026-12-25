@@ -1,5 +1,5 @@
 /**
- * 360Auto — Pure Finance, Amortization, Payment Split, Foreclosure & Aging Engine
+ * SNEHAM AUTO FINANCE — Pure Finance, Amortization, Payment Split, Foreclosure & Aging Engine
  * Pure ES Module JavaScript (shared between Web UI, Express API, and Mobile App).
  */
 
@@ -370,8 +370,8 @@ export function formatINRExact(amount) {
 }
 
 export function buildUpiUri({ upiId, payeeName, amount, note }) {
-  const safeUpi = encodeURIComponent(upiId || '360auto@upi');
-  const safeName = encodeURIComponent(payeeName || '360Auto Finance');
+  const safeUpi = encodeURIComponent(upiId || 'snehamautofinance@upi');
+  const safeName = encodeURIComponent(payeeName || 'SNEHAM AUTO FINANCE');
   const safeAmt = roundMoney(amount).toFixed(2);
   const safeNote = encodeURIComponent(note || 'Vehicle Loan EMI Payment');
   return `upi://pay?pa=${safeUpi}&pn=${safeName}&am=${safeAmt}&cu=INR&tn=${safeNote}`;

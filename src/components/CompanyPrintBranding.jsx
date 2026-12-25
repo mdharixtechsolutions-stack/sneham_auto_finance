@@ -5,10 +5,10 @@ export default function CompanyPrintBranding({ company }) {
   return (
     <div className="company-print-branding" aria-hidden="true">
       {company.logoUrl && (
-        <img src={company.logoUrl} alt="" className="company-print-branding-logo" />
+        <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="company-print-branding-logo" />
       )}
       <div className="min-w-0">
-        <div className="font-bold">{company.name || '360Auto Finance'}</div>
+        <div className="font-bold">{company.name || 'SNEHAM AUTO FINANCE'}</div>
         {company.legalName && company.legalName !== company.name && (
           <div className="company-print-branding-legal">{company.legalName}</div>
         )}

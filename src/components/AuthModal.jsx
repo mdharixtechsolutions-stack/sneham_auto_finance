@@ -5,7 +5,7 @@ import { Field, inputCls, primaryBtnCls, secondaryBtnCls } from './ui/Primitives
 
 export default function AuthModal({ open, onClose, authStatus, currentUser, onAuthenticated, onSignOut }) {
   const [mode, setMode] = useState(authStatus?.adminConfigured ? 'login' : 'setup');
-  const [email, setEmail] = useState('arvind@360auto.in');
+  const [email, setEmail] = useState('arvind@snehamautofinance.in');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -71,7 +71,7 @@ export default function AuthModal({ open, onClose, authStatus, currentUser, onAu
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-blue-50 to-cyan-50">
           <div className="flex items-center gap-2 text-blue-800 font-bold text-sm">
             <ShieldCheck className="w-5 h-5 text-blue-600" />
-            <span>360Auto Access & Role Control</span>
+            <span>SNEHAM AUTO FINANCE Access & Role Control</span>
           </div>
           <button
             type="button"

@@ -1,5 +1,5 @@
 /**
- * 360Auto — Local-First Offline Cache & Sync Queue (IndexedDB)
+ * SNEHAM AUTO FINANCE — Local-First Offline Cache & Sync Queue (IndexedDB)
  * Queues receipts and follow-up notes while offline with idempotency clientUuid keys.
  */
 

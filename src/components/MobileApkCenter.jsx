@@ -153,7 +153,7 @@ export default function MobileApkCenter({ data, onRefresh, onToast, onRequireAut
         a.href = blobUrl;
         const contentDisposition = checkRes.headers.get('content-disposition') || '';
         const downloadFileName = contentDisposition.match(/filename="?([^";]+)"?/i)?.[1];
-        a.download = downloadFileName || apkRelease?.fileName || `360Auto-v${versionLabel}.apk`;
+        a.download = downloadFileName || apkRelease?.fileName || `SNEHAM AUTO FINANCE-v${versionLabel}.apk`;
         a.click();
         URL.revokeObjectURL(blobUrl);
         onToast(`Downloaded ${a.download}.`);
@@ -170,7 +170,7 @@ export default function MobileApkCenter({ data, onRefresh, onToast, onRequireAut
       const link = document.createElement('a');
       link.href = new URL(targetUrl, window.location.origin).toString();
       link.rel = 'noopener noreferrer';
-      link.download = apkRelease?.fileName || `360Auto-v${versionLabel}.apk`;
+      link.download = apkRelease?.fileName || `SNEHAM AUTO FINANCE-v${versionLabel}.apk`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -294,7 +294,7 @@ export default function MobileApkCenter({ data, onRefresh, onToast, onRequireAut
           <div className="text-sky-800 mt-0.5">
             <span className="font-semibold">{localApkStatus}.</span>{' '}
             {localApkPresent
-              ? <>The package <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded border border-sky-200">{localApkFileName || '360Auto-Admin.apk'}</code> passed the ZIP magic and minimum-size checks.</>
+              ? <>The package <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded border border-sky-200">{localApkFileName || 'SNEHAM AUTO FINANCE-Admin.apk'}</code> passed the ZIP magic and minimum-size checks.</>
               : cfg.localApkFilePresent
                 ? `The local file was rejected: ${cfg.localApkReason || 'failed APK checks'}.`
                 : downloadReady
@@ -335,7 +335,7 @@ export default function MobileApkCenter({ data, onRefresh, onToast, onRequireAut
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       className={inputCls}
-                      placeholder="https://expo.dev/artifacts/eas/.../360Auto.apk"
+                      placeholder="https://expo.dev/artifacts/eas/.../SNEHAM AUTO FINANCE.apk"
                       value={configDraft.downloadUrl}
                       onChange={(e) => setConfigDraft({ ...configDraft, downloadUrl: e.target.value })}
                     />
@@ -462,41 +462,6 @@ export default function MobileApkCenter({ data, onRefresh, onToast, onRequireAut
           </SectionCard>
         </div>
       </div>
-
-      {/* Pure JS Build Options Reference */}
-      <SectionCard
-        title="Companion Android Build Setup (Pure JavaScript — Zero TypeScript)"
-        subtitle="Ready-to-run configuration files committed inside this repository"
-        right={<Terminal className="w-4 h-4 text-blue-600" />}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="p-4 rounded-2xl border border-blue-200 bg-blue-50/50 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-bold text-blue-900">Option A (Recommended): React Native / Expo JS</div>
-              <StatusTag tone="blue">SQLite + BT Print</StatusTag>
-            </div>
-            <p className="text-[11px] text-blue-800">
-              Pure JS configs: <code className="font-mono bg-white px-1 rounded">mobile/app.config.js</code> &amp; <code className="font-mono bg-white px-1 rounded">mobile/eas.json</code> (<code className="font-mono">android.buildType: &quot;apk&quot;</code>).
-            </p>
-            <pre className="bg-white border border-blue-200 rounded-xl p-2.5 text-[11px] font-mono text-slate-800 overflow-x-auto">{`cd mobile
-npm install
-npx eas build -p android --profile preview`}</pre>
-          </div>
-
-          <div className="p-4 rounded-2xl border border-violet-200 bg-violet-50/50 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-bold text-violet-900">Option B (Web Wrapper): Capacitor JS</div>
-              <StatusTag tone="violet">React JSX Build</StatusTag>
-            </div>
-            <p className="text-[11px] text-violet-800 leading-relaxed">
-              Pure JS configs: <code className="font-mono bg-white px-1 rounded">capacitor.config.js</code> &amp; <code className="font-mono bg-white px-1 rounded">capacitor.config.json</code>{' '}wrapping{' '}<code className="font-mono bg-white px-1 rounded">dist/</code>.
-            </p>
-            <pre className="bg-white border border-violet-200 rounded-xl p-2.5 text-[11px] font-mono text-slate-800 overflow-x-auto">{`npm run build
-npx cap add android && npx cap sync android
-cd android && ./gradlew assembleRelease`}</pre>
-          </div>
-        </div>
-      </SectionCard>
 
       {/* Release History List View */}
       <SectionCard

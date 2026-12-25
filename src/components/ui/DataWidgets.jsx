@@ -179,7 +179,7 @@ export function ImageUploadBox({ label, value, onChange, hint = 'JPG / PNG uploa
       </div>
       {value ? (
         <div className="relative h-24 rounded-lg overflow-hidden border border-slate-200 bg-white flex items-center justify-center">
-          <img src={value} alt={label} className="max-h-full max-w-full object-contain" />
+          <img loading="lazy" decoding="async" src={value} alt={label} className="max-h-full max-w-full object-contain" />
         </div>
       ) : (
         <label className="h-24 rounded-lg border border-slate-200 bg-white hover:bg-blue-50/40 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
@@ -270,7 +270,7 @@ export function SignaturePad({ value, onChange, label = 'Digital Signature (Draw
       </div>
       {value && !drawingRef.current ? (
         <div className="h-24 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden">
-          <img src={value} alt="Digital signature" className="max-h-full max-w-full object-contain" />
+          <img loading="lazy" decoding="async" src={value} alt="Digital signature" className="max-h-full max-w-full object-contain" />
         </div>
       ) : (
         <canvas

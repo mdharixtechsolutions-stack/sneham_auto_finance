@@ -153,7 +153,7 @@ export async function inspectApkDirectory(directoryPath, preferredFilePath = '')
     }
   }
   if (firstInvalid) return firstInvalid;
-  const missingPath = preferred || path.join(directoryPath, '360Auto-Admin.apk');
+  const missingPath = preferred || path.join(directoryPath, 'SNEHAM AUTO FINANCE-Admin.apk');
   return { ...(await inspectApkFile(missingPath)), fileName: path.basename(missingPath) };
 }
 

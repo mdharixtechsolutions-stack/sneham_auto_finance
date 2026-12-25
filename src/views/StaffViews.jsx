@@ -805,7 +805,7 @@ export default function StaffViews({ activeView = 'staff-details', data, onRefre
       <Modal
         open={Boolean(printSlip)}
         title={`Salary Slip · ${printSlip?.slipNo || ''}`}
-        subtitle={`${data.company?.name || '360Auto'} · Payroll Statement`}
+        subtitle={`${data.company?.name || 'SNEHAM AUTO FINANCE'} · Payroll Statement`}
         maxWidth="max-w-lg"
         onClose={() => setPrintSlip(null)}
         footer={
@@ -826,7 +826,7 @@ export default function StaffViews({ activeView = 'staff-details', data, onRefre
           return (
             <div className="space-y-4 text-xs">
               <div className="text-center border-b border-slate-200 pb-3">
-                <div className="text-base font-extrabold text-blue-800">{data.company?.name || '360Auto Finance'}</div>
+                <div className="text-base font-extrabold text-blue-800">{data.company?.name || 'SNEHAM AUTO FINANCE'}</div>
                 <div className="text-[11px] text-slate-500">{data.company?.address}</div>
                 <div className="text-xs font-bold text-slate-900 mt-1">PAYSLIP — {printSlip.month}</div>
               </div>

@@ -139,7 +139,7 @@ export default function CustomerViews({ data, onRefresh, onToast, onRequireAuth,
   ]);
   const exportHeaders = ['Customer ID', 'Customer Code', 'Name', 'Mobile', 'Created Date', 'Branch', 'Loans', 'KYC Status'];
   const exportExcel = () => {
-    downloadXlsx('360auto-customers.xlsx', 'Customers', exportHeaders, exportRows)
+    downloadXlsx('sneham-auto-finance-customers.xlsx', 'Customers', exportHeaders, exportRows)
       .catch((error) => onToast(error.message || 'Unable to create Excel export.', 'error'));
   };
 
@@ -176,7 +176,7 @@ export default function CustomerViews({ data, onRefresh, onToast, onRequireAuth,
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondaryBtnCls} disabled={customerQuery.loading || Boolean(customerQuery.error)} onClick={() => downloadCsv('360auto-customers.csv', exportHeaders, exportRows)}>
+            <button type="button" className={secondaryBtnCls} disabled={customerQuery.loading || Boolean(customerQuery.error)} onClick={() => downloadCsv('sneham-auto-finance-customers.csv', exportHeaders, exportRows)}>
               <Download className="h-4 w-4" /> Export CSV
             </button>
             <button type="button" className={secondaryBtnCls} disabled={customerQuery.loading || Boolean(customerQuery.error)} onClick={exportExcel}>

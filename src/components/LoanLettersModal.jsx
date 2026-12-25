@@ -81,9 +81,9 @@ export default function LoanLettersModal({ initialDoc = 'noc', loan, customer, c
             <div className="border-b-2 border-blue-700 pb-4 flex flex-wrap items-start justify-between gap-4">
               <div>
                 {company?.logoUrl && (
-                  <img src={company.logoUrl} alt="" className="mb-2 h-12 w-12 object-contain" />
+                  <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="mb-2 h-12 w-12 object-contain" />
                 )}
-                <div className="text-xl font-black tracking-tight text-blue-800">{company?.legalName || company?.name || '360Auto Finance Pvt Ltd'}</div>
+                <div className="text-xl font-black tracking-tight text-blue-800">{company?.legalName || company?.name || 'SNEHAM AUTO FINANCE Pvt Ltd'}</div>
                 <div className="text-[11px] text-slate-600 max-w-md mt-0.5">{company?.address || 'Anna Salai, Guindy, Chennai - 600032'}</div>
                 <div className="text-[11px] font-mono text-slate-500 mt-1">
                   {company?.rbiLicenseNo ? `${company.rbiLicenseNo} · ` : ''}
@@ -133,7 +133,7 @@ export default function LoanLettersModal({ initialDoc = 'noc', loan, customer, c
                   with our company.
                 </p>
                 <p>
-                  We hereby declare that <strong>{company?.name || '360Auto Finance'}</strong> has <strong>NO OBJECTION</strong> to the{' '}
+                  We hereby declare that <strong>{company?.name || 'SNEHAM AUTO FINANCE'}</strong> has <strong>NO OBJECTION</strong> to the{' '}
                   {isMortgage ? 'release and cancellation of the registered memorandum of deposit of title deeds' : 'cancellation/termination of the hypothecation endorsement'} recorded in our favour.
                 </p>
                 <div className="border border-slate-200 rounded-lg p-3 grid grid-cols-3 gap-2 text-[11px] font-mono bg-emerald-50/40">
@@ -232,7 +232,7 @@ export default function LoanLettersModal({ initialDoc = 'noc', loan, customer, c
                   If payment is not received within the stipulated period, we will be constrained to initiate peaceful repossession / legal enforcement procedures under the terms of your executed loan agreement without further notice.
                 </p>
                 <div className="p-3 border border-amber-300 bg-amber-50 rounded-lg text-[11px] font-mono">
-                  UPI ID: <strong>{company?.upiId || '360auto@upi'}</strong> · Branch Phone: <strong>{branch?.phone || company?.phone || '—'}</strong> · Overdue Payable: <strong>{formatINRExact(overdueTotal)}</strong>
+                  UPI ID: <strong>{company?.upiId || 'snehamautofinance@upi'}</strong> · Branch Phone: <strong>{branch?.phone || company?.phone || '—'}</strong> · Overdue Payable: <strong>{formatINRExact(overdueTotal)}</strong>
                 </div>
               </div>
             )}
@@ -281,7 +281,7 @@ export default function LoanLettersModal({ initialDoc = 'noc', loan, customer, c
                 </div>
                 <p>Dear <strong>{customer?.fullName}</strong>,</p>
                 <p>
-                  Welcome to <strong>{company?.name || '360Auto Finance'}</strong>! We are pleased to confirm the sanction and disbursement of your{' '}
+                  Welcome to <strong>{company?.name || 'SNEHAM AUTO FINANCE'}</strong>! We are pleased to confirm the sanction and disbursement of your{' '}
                   <strong>{isMortgage ? 'Mortgage' : 'Vehicle'} Loan ({loan.loanNo})</strong>. Please retain this agreement summary for your records.
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
@@ -311,7 +311,7 @@ export default function LoanLettersModal({ initialDoc = 'noc', loan, customer, c
               </div>
               <div className="border-t border-slate-400 pt-2">
                 <div className="font-bold text-slate-800">Authorized Signatory</div>
-                <div className="text-slate-500">For {company?.name || '360Auto Finance'}</div>
+                <div className="text-slate-500">For {company?.name || 'SNEHAM AUTO FINANCE'}</div>
               </div>
             </div>
           </div>

@@ -448,7 +448,7 @@ export default function LoanFullViewPage({
                 <div key={lbl} className="border border-slate-200 rounded-xl p-2.5 bg-white text-center">
                   <div className="text-[10.5px] font-bold text-slate-600 mb-1.5">{lbl}</div>
                   {src ? (
-                    <img src={src} alt={lbl} className="h-28 w-full object-contain rounded-lg bg-slate-50" />
+                    <img loading="lazy" decoding="async" src={src} alt={lbl} className="h-28 w-full object-contain rounded-lg bg-slate-50" />
                   ) : (
                     <div className="h-28 flex items-center justify-center rounded-lg bg-slate-50 text-[11px] text-slate-400">Not uploaded</div>
                   )}

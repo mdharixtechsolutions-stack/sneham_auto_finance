@@ -117,10 +117,15 @@ function emptyForm(loanType, data) {
     annualInterestRate: loanType === 'mortgage' ? 14.5 : 14,
     tenure: loanType === 'mortgage' ? 48 : 24,
     frequency: 'monthly',
+    isOldLoan: false,
+    disbursementDate: new Date().toISOString().slice(0, 10),
+    firstEmiDate: '',
+    oldLoanPaidEmis: 0,
+    oldLoanBookRef: '',
     disbursementMode: 'bank',
     disbursedCashAmount: '',
     disbursedBankAmount: '',
-    processingFee: loanType === 'mortgage' ? 15000 : 1500,
+    processingFee: 0,
     docFee: loanType === 'mortgage' ? 5000 : 1200,
     penaltyType: 'percentage',
     penaltyRate: 2.0,
@@ -238,6 +243,7 @@ export default function LoanEntryViews({
   const [form, setForm] = useState(() => emptyForm(loanType, data));
   const [custLookup, setCustLookup] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const [emiDrafts, setEmiDrafts] = useState({});
   const [customVehicle, setCustomVehicle] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
@@ -264,11 +270,12 @@ export default function LoanEntryViews({
   const branchCode = (id) => data.branches?.find((b) => b.id === id)?.code || id || '—';
   const custObj = (id) => data.customers.find((c) => c.id === id);
 
-  const openCreateLoan = () => {
+  const openCreateLoan = (asOldLoan = false) => {
     setEditingLoan(null);
     setCustLookup('');
     setFieldErrors({});
-    setForm(emptyForm(loanType, data));
+    setEmiDrafts({});
+    setForm({ ...emptyForm(loanType, data), isOldLoan: asOldLoan === true });
     setModalOpen(true);
   };
 
@@ -569,6 +576,7 @@ export default function LoanEntryViews({
         interestType: form.interestType,
         interestTiming: form.interestTiming || 'post',
         repaymentType: isMortgage ? form.repaymentType : 'emi',
+        firstEmiDate: form.isOldLoan && form.firstEmiDate ? form.firstEmiDate : undefined,
         processingFee: Number(form.processingFee) || 0,
         docFee: Number(form.docFee) || 0,
         preInterestAmount: form.preInterestAmount,
@@ -577,7 +585,7 @@ export default function LoanEntryViews({
     } catch {
       return null;
     }
-  }, [form.principalAmount, form.annualInterestRate, form.tenure, form.frequency, form.interestType, form.interestTiming, form.repaymentType, form.processingFee, form.docFee, form.preInterestAmount, form.emiOverrides, isMortgage]);
+  }, [form.principalAmount, form.annualInterestRate, form.tenure, form.frequency, form.interestType, form.interestTiming, form.repaymentType, form.isOldLoan, form.firstEmiDate, form.processingFee, form.docFee, form.preInterestAmount, form.emiOverrides, isMortgage]);
   const currentDisbursementAmount = Number(previewCalc?.netDisbursedAmount ?? form.principalAmount) || 0;
 
   // Real-time Blacklist / Defaulter check
@@ -1025,7 +1033,7 @@ export default function LoanEntryViews({
                 {Array.isArray(viewSeizure.conditionPhotos) && viewSeizure.conditionPhotos.length > 0 && (
                   <div className="grid grid-cols-3 gap-2">
                     {viewSeizure.conditionPhotos.map((src, i) => (
-                      <img key={i} src={src} alt={`Condition ${i + 1}`} className="h-24 w-full object-cover rounded-xl border border-slate-200" />
+                      <img loading="lazy" decoding="async" key={i} src={src} alt={`Condition ${i + 1}`} className="h-24 w-full object-cover rounded-xl border border-slate-200" />
                     ))}
                   </div>
                 )}
@@ -1197,7 +1205,7 @@ export default function LoanEntryViews({
     ];
   });
   const exportLoansXlsx = () => {
-    downloadXlsx('360auto-loans.xlsx', 'Loans', loanExportHeaders, loanExportRows)
+    downloadXlsx('sneham-auto-finance-loans.xlsx', 'Loans', loanExportHeaders, loanExportRows)
       .catch((error) => onToast(error.message || 'Unable to create Excel export.', 'error'));
   };
   const canImportLoans = data.user?.roleSlug === 'superadmin'
@@ -1218,7 +1226,11 @@ export default function LoanEntryViews({
                 Import Loans
               </button>
             )}
-            <button type="button" onClick={openCreateLoan} className={primaryBtnCls}>
+            <button type="button" onClick={() => openCreateLoan(true)} className={secondaryBtnCls}>
+              <Plus className="w-4 h-4" />
+              Old Loan Entry
+            </button>
+            <button type="button" onClick={() => openCreateLoan(false)} className={primaryBtnCls}>
               <Plus className="w-4 h-4" />
               Create New
             </button>
@@ -1257,7 +1269,7 @@ export default function LoanEntryViews({
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondaryBtnCls} disabled={loanQuery.loading || Boolean(loanQuery.error)} onClick={() => downloadCsv('360auto-loans.csv', loanExportHeaders, loanExportRows)}>
+            <button type="button" className={secondaryBtnCls} disabled={loanQuery.loading || Boolean(loanQuery.error)} onClick={() => downloadCsv('sneham-auto-finance-loans.csv', loanExportHeaders, loanExportRows)}>
               <Download className="h-4 w-4" /> Export CSV
             </button>
             <button type="button" className={secondaryBtnCls} disabled={loanQuery.loading || Boolean(loanQuery.error)} onClick={exportLoansXlsx}>
@@ -1419,7 +1431,7 @@ export default function LoanEntryViews({
             </div>
             <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnCls}>Cancel</button>
             <button type="submit" form="loan-entry-form" className={primaryBtnCls}>
-              {editingLoan ? 'Update Loan' : 'Save & Disburse Loan'}
+              {editingLoan ? 'Update Loan' : (form.isOldLoan ? 'Save Old Loan Entry' : 'Save & Disburse Loan')}
             </button>
           </>
         }
@@ -1437,6 +1449,88 @@ export default function LoanEntryViews({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Entry Type: New Loan vs Old Loan (Book Note) */}
+          {!editingLoan && (
+            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-amber-950">Loan Entry Type</div>
+                  <div className="text-[11px] text-amber-800">
+                    {form.isOldLoan
+                      ? 'Entering an existing loan from your paper book / note (March, April, etc.)'
+                      : 'Create a fresh loan disbursed today'}
+                  </div>
+                </div>
+                <div className="inline-flex bg-white p-1 rounded-xl border border-amber-200">
+                  {[[false, 'New Loan'], [true, 'Old Loan (Book Note)']].map(([val, label]) => (
+                    <button
+                      key={String(val)}
+                      type="button"
+                      onClick={() => setForm({ ...form, isOldLoan: val })}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                        Boolean(form.isOldLoan) === val ? 'bg-amber-600 text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {form.isOldLoan && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                  <Field label="Disbursement Date" required>
+                    <input
+                      type="date"
+                      className={inputCls}
+                      value={form.disbursementDate || ''}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        let nextFirstEmi = form.firstEmiDate;
+                        if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+                          const dt = new Date(`${d}T00:00:00Z`);
+                          dt.setUTCMonth(dt.getUTCMonth() + 1);
+                          nextFirstEmi = dt.toISOString().slice(0, 10);
+                        }
+                        setForm({ ...form, disbursementDate: d, firstEmiDate: nextFirstEmi });
+                      }}
+                      required
+                    />
+                  </Field>
+                  <Field label="First EMI Due Date" required>
+                    <input
+                      type="date"
+                      className={inputCls}
+                      value={form.firstEmiDate || ''}
+                      onChange={(e) => setForm({ ...form, firstEmiDate: e.target.value })}
+                      required
+                    />
+                  </Field>
+                  <Field label="Already Paid EMIs (in Book)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={Number(form.tenure) || 120}
+                      className={inputCls}
+                      value={form.oldLoanPaidEmis ?? 0}
+                      onChange={(e) => setForm({ ...form, oldLoanPaidEmis: Math.max(0, Math.min(Number(form.tenure) || 120, Math.floor(Number(e.target.value) || 0))) })}
+                    />
+                  </Field>
+                  <Field label="Book / Note Ref (Optional)">
+                    <input
+                      className={inputCls}
+                      placeholder="e.g. March Book Pg 12"
+                      value={form.oldLoanBookRef || ''}
+                      onChange={(e) => setForm({ ...form, oldLoanBookRef: e.target.value })}
+                    />
+                  </Field>
+                  <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-amber-200 bg-white/80 px-3 py-2 text-[11px] text-amber-900">
+                    The first <strong>{Number(form.oldLoanPaidEmis) || 0}</strong> installment(s) will be marked as <strong>Paid</strong>. Remaining installments will appear as Overdue / Due / Upcoming. <strong>No Cash/Bank disbursement voucher</strong> will be created for today.
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1541,13 +1635,13 @@ export default function LoanEntryViews({
                   {data.locations.map((l) => <option key={l.id} value={l.id}>{l.id} · {[l.district, l.city, l.place].filter(Boolean).join(' - ')}</option>)}
                 </select>
               </Field>
-              <Field label="Collections Agent">
+              <Field label="Agent">
                 <select className={inputCls} value={form.agentId || ''} onChange={(e) => setForm({
                   ...form,
                   agentId: e.target.value,
                   ...(!e.target.value && !form.dealerId ? { commissionAmount: 0, commissionPaid: 0 } : {}),
                 })}>
-                  <option value="">Direct / No Collections Staff</option>
+                  <option value="">Direct / No Agent</option>
                   {data.agents.map((a) => <option key={a.id} value={a.id}>{a.id} · {a.fullName}</option>)}
                 </select>
               </Field>
@@ -1835,11 +1929,11 @@ export default function LoanEntryViews({
                 <input type="number" step="0.25" className={inputCls} value={form.annualInterestRate} onChange={(e) => setForm({ ...form, annualInterestRate: e.target.value })} />
               </Field>
               <Field label="Tenure (Months)"><input type="number" className={inputCls} value={form.tenure} onChange={(e) => setForm({ ...form, tenure: e.target.value })} /></Field>
-              <Field label="Processing Fee ₹"><input type="number" className={inputCls} value={form.processingFee} onChange={(e) => setForm({ ...form, processingFee: e.target.value })} /></Field>
               <Field label="Doc Fee ₹"><input type="number" className={inputCls} value={form.docFee} onChange={(e) => setForm({ ...form, docFee: e.target.value })} /></Field>
             </div>
 
             {/* Disbursement Mode: Cash / Bank / Split */}
+            {!form.isOldLoan && (
             <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1900,6 +1994,7 @@ export default function LoanEntryViews({
                 );
               })()}
             </div>
+            )}
 
             {/* Live Loan Summary Card */}
             {previewCalc && (
@@ -1924,8 +2019,8 @@ export default function LoanEntryViews({
                     <div className="font-mono font-extrabold text-indigo-700">{formatINR(previewCalc.netDisbursedAmount)}</div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                    <div className="text-[10.5px] text-slate-500">Processing + Doc Fees</div>
-                    <div className="font-mono font-extrabold text-rose-700">{formatINR(previewCalc.processingFee + previewCalc.docFee)}</div>
+                    <div className="text-[10.5px] text-slate-500">Doc Fee</div>
+                    <div className="font-mono font-extrabold text-rose-700">{formatINR(previewCalc.docFee)}</div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white border border-slate-200">
                     <div className="text-[10.5px] text-slate-500">Interest % (Yr / Mo)</div>
@@ -1945,7 +2040,7 @@ export default function LoanEntryViews({
                   </div>
                 </div>
                 <div className="rounded-xl border border-blue-100 bg-white/90 px-3 py-2 text-[11px] text-slate-600">
-                  Net given = Principal {formatINR(form.principalAmount)} − Pre-interest {formatINR(previewCalc.preInterestDeducted)} − Processing fee {formatINR(previewCalc.processingFee)} − Doc fee {formatINR(previewCalc.docFee)} = <strong className="text-blue-800">{formatINR(previewCalc.netDisbursedAmount)}</strong>.
+                  Net given = Principal {formatINR(form.principalAmount)} − Pre-interest {formatINR(previewCalc.preInterestDeducted)} − Doc fee {formatINR(previewCalc.docFee)} = <strong className="text-blue-800">{formatINR(previewCalc.netDisbursedAmount)}</strong>.
                   {' '}Penalty rule: {form.penaltyType === 'fixed' ? formatINR(form.penaltyRate) : `${Number(form.penaltyRate) || 0}%`} on overdue installments; it is not deducted at disbursement.
                 </div>
                 <div className="overflow-hidden rounded-xl border border-blue-100 bg-white">
@@ -1969,40 +2064,84 @@ export default function LoanEntryViews({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {previewCalc.schedule.map((row) => (
-                          <tr key={row.installmentNo} className="hover:bg-blue-50/40">
-                            <td className="px-3 py-1.5 font-mono text-slate-600">{row.installmentNo}</td>
-                            <td className="px-3 py-1.5 font-mono text-slate-500">{row.dueDate}</td>
-                            <td className="px-3 py-1.5 text-right font-mono">{formatINRExact(row.principalComponent)}</td>
-                            <td className="px-3 py-1.5 text-right font-mono text-amber-700">{formatINRExact(row.interestComponent)}</td>
-                            <td className="px-3 py-1.5 text-right font-mono text-rose-700">{formatINRExact(row.penaltyAmount || 0)}</td>
-                            <td className="px-3 py-1.5 text-right">
-                              <input
-                                type="number"
-                                min={row.principalComponent}
-                                step="0.01"
-                                aria-label={`EMI amount for month ${row.installmentNo}`}
-                                disabled={Boolean(editingLoan)}
-                                value={row.emiAmount}
-                                onChange={(event) => {
-                                  const value = event.target.value;
-                                  if (value !== '' && Number(value) < row.principalComponent) {
-                                    onToast(`EMI cannot be less than fixed principal ${formatINRExact(row.principalComponent)}.`, 'error');
-                                    return;
-                                  }
-                                  setForm((current) => {
-                                    const nextOverrides = { ...(current.emiOverrides || {}) };
-                                    if (value === '') delete nextOverrides[String(row.installmentNo)];
-                                    else nextOverrides[String(row.installmentNo)] = value;
-                                    return { ...current, emiOverrides: nextOverrides };
-                                  });
-                                }}
-                                className="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right font-mono font-bold text-blue-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
-                              />
-                              {row.emiOverridden && <span className="ml-1 text-[9px] font-semibold text-blue-700">Edited</span>}
-                            </td>
-                          </tr>
-                        ))}
+                        {previewCalc.schedule.map((row) => {
+                          const key = String(row.installmentNo);
+                          const hasDraft = Object.prototype.hasOwnProperty.call(emiDrafts, key);
+                          const draftVal = hasDraft ? emiDrafts[key] : String(row.emiAmount);
+                          const draftNum = hasDraft && draftVal !== '' ? Number(draftVal) : NaN;
+                          const displayInterest = Number.isFinite(draftNum) && draftNum >= row.principalComponent
+                            ? Math.round((draftNum - row.principalComponent) * 100) / 100
+                            : row.interestComponent;
+                          const commitEmi = (rawValue) => {
+                            const cleaned = String(rawValue ?? '').trim();
+                            setEmiDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[key];
+                              return next;
+                            });
+                            if (cleaned === '') {
+                              setForm((current) => {
+                                const nextOverrides = { ...(current.emiOverrides || {}) };
+                                delete nextOverrides[key];
+                                return { ...current, emiOverrides: nextOverrides };
+                              });
+                              return;
+                            }
+                            const num = Number(cleaned);
+                            if (!Number.isFinite(num) || num < row.principalComponent) {
+                              onToast(`EMI cannot be less than fixed principal ${formatINRExact(row.principalComponent)}.`, 'error');
+                              return;
+                            }
+                            setForm((current) => ({
+                              ...current,
+                              emiOverrides: { ...(current.emiOverrides || {}), [key]: String(num) },
+                            }));
+                          };
+                          return (
+                            <tr key={row.installmentNo} className="hover:bg-blue-50/40">
+                              <td className="px-3 py-1.5 font-mono text-slate-600">{row.installmentNo}</td>
+                              <td className="px-3 py-1.5 font-mono text-slate-500">
+                                {row.dueDate}
+                                {form.isOldLoan && row.installmentNo <= (Number(form.oldLoanPaidEmis) || 0) && (
+                                  <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">Paid</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-1.5 text-right font-mono">{formatINRExact(row.principalComponent)}</td>
+                              <td className="px-3 py-1.5 text-right font-mono text-amber-700">{formatINRExact(displayInterest)}</td>
+                              <td className="px-3 py-1.5 text-right font-mono text-rose-700">{formatINRExact(row.penaltyAmount || 0)}</td>
+                              <td className="px-3 py-1.5 text-right">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  aria-label={`EMI amount for month ${row.installmentNo}`}
+                                  disabled={Boolean(editingLoan)}
+                                  value={draftVal}
+                                  onChange={(event) => {
+                                    const raw = event.target.value;
+                                    if (!/^\d*\.?\d{0,2}$/.test(raw)) return;
+                                    setEmiDrafts((prev) => ({ ...prev, [key]: raw }));
+                                    const num = raw !== '' ? Number(raw) : NaN;
+                                    if (Number.isFinite(num) && num >= row.principalComponent) {
+                                      setForm((current) => ({
+                                        ...current,
+                                        emiOverrides: { ...(current.emiOverrides || {}), [key]: String(num) },
+                                      }));
+                                    }
+                                  }}
+                                  onBlur={(event) => commitEmi(event.target.value)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault();
+                                      commitEmi(event.currentTarget.value);
+                                      event.currentTarget.blur();
+                                    }
+                                  }}
+                                  className="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right font-mono font-bold text-blue-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

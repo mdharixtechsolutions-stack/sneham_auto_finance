@@ -180,7 +180,7 @@ export default function RiskAndOpsViews({ activeView, data, onRefresh, onToast, 
                     </td>
                     <td className="px-4 py-3 text-right">
                       <a
-                        href={buildWhatsAppLink(r.customer?.phone, `Reminder: Your ${r.docType} for vehicle ${r.loan.vehicle?.regNo} (${r.loan.loanNo}) expires on ${r.expiryDate}. Please renew and share a copy with 360Auto Finance.`)}
+                        href={buildWhatsAppLink(r.customer?.phone, `Reminder: Your ${r.docType} for vehicle ${r.loan.vehicle?.regNo} (${r.loan.loanNo}) expires on ${r.expiryDate}. Please renew and share a copy with SNEHAM AUTO FINANCE.`)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg"

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import mysql from 'mysql2/promise';
 
 function getPoolConfig(env = process.env) {
+  const limit = Number(env.DB_CONNECTION_LIMIT || 10);
   return {
     host: env.DB_HOST || '127.0.0.1',
     port: Number(env.DB_PORT || 3306),
@@ -10,7 +11,12 @@ function getPoolConfig(env = process.env) {
     database: env.DB_NAME || '',
     charset: 'UTF8MB4_UNICODE_CI',
     waitForConnections: true,
-    connectionLimit: Number(env.DB_CONNECTION_LIMIT || 10),
+    connectionLimit: limit,
+    maxIdle: limit,
+    idleTimeout: 60000,
+    connectTimeout: 10000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     queueLimit: 0,
     timezone: '+05:30',
     ssl: env.DB_SSL === 'true'
@@ -23,10 +29,37 @@ function getPoolConfig(env = process.env) {
   };
 }
 
+const RETRYABLE_DB_CODES = new Set([
+  'PROTOCOL_CONNECTION_LOST',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ECONNREFUSED',
+  'ER_LOCK_DEADLOCK',
+  'ER_LOCK_WAIT_TIMEOUT',
+]);
+
+export function isRetryableDbError(error) {
+  return Boolean(error && RETRYABLE_DB_CODES.has(error.code));
+}
+
+export async function withDbRetry(work, { maxRetries = 2, baseDelayMs = 150 } = {}) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await work();
+    } catch (error) {
+      attempt += 1;
+      if (!isRetryableDbError(error) || attempt > maxRetries) throw error;
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt));
+    }
+  }
+}
+
 export const pool = mysql.createPool(getPoolConfig());
 
 export async function query(sql, values = []) {
-  return pool.execute(sql, values);
+  return withDbRetry(() => pool.execute(sql, values));
 }
 
 export async function withConnectionTransaction(connection, work) {
@@ -46,12 +79,14 @@ export async function withConnectionTransaction(connection, work) {
 }
 
 export async function withTransaction(work) {
-  const connection = await pool.getConnection();
-  try {
-    return await withConnectionTransaction(connection, work);
-  } finally {
-    connection.release();
-  }
+  return withDbRetry(async () => {
+    const connection = await pool.getConnection();
+    try {
+      return await withConnectionTransaction(connection, work);
+    } finally {
+      connection.release();
+    }
+  });
 }
 
 export async function checkDatabaseHealth() {

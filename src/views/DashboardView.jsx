@@ -202,7 +202,7 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
     <div className="space-y-4">
       <PageHeader
         title={isStaff ? `${t('dashboard')} · ${t('roleStaff')}` : t('dashboard')}
-        subtitle={`${data.company?.name || '360Auto'} · ${data.company?.rbiLicenseNo || ''} · Vehicle & Mortgage Loan Overview`}
+        subtitle={`${data.company?.name || 'SNEHAM AUTO FINANCE'} · ${data.company?.rbiLicenseNo || ''} · Vehicle & Mortgage Loan Overview`}
         className="!mb-0"
       />
 
@@ -273,11 +273,11 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
           <KpiCard
             label={t('todayCollection')}
             value={formatINR(s.todayCollectionTotal || 0)}
-            subtitle={`P ${formatINR(s.todayPrincipal)} · I ${formatINR(s.todayInterest)} · OD ${formatINR(s.todayPenalty)}`}
+            subtitle={`${new Set(todayReceiptsList.map((r) => r.loanId).filter(Boolean)).size} loan(s) · P ${formatINR(s.todayPrincipal)} · I ${formatINR(s.todayInterest)} · OD ${formatINR(s.todayPenalty)}`}
             icon={IndianRupee}
             illustrationSrc={todayCollectionImage}
             theme="emerald"
-            onClick={() => onNavigate('billing')}
+            onClick={() => onNavigate('reports-today-collections')}
           />
           <KpiCard
             label={t('pendingDues')}
@@ -443,8 +443,18 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
         )}
 
         <SectionCard
-          title={`On-Day Collections Summary (${todayReceiptsList.length})`}
+          title={`On-Day Collections Summary (${todayReceiptsList.length} receipts · ${new Set(todayReceiptsList.map((r) => r.loanId).filter(Boolean)).size} loans)`}
           subtitle={`Cash ${formatINR(s.todayCash || 0)} · Bank/UPI ${formatINR(s.todayUpiBank || 0)} · Total ${formatINR(s.todayCollectionTotal || 0)}`}
+          right={
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => onNavigate('reports-demand-collection')} className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer">
+                Demand (Paid/Non-Paid) →
+              </button>
+              <button type="button" onClick={() => onNavigate('reports-today-collections')} className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">
+                Full Report →
+              </button>
+            </div>
+          }
         >
           <div className="overflow-x-auto">
             <table className="w-full text-xs">

@@ -14,7 +14,7 @@ export default function ReceiptModal({ receipt, loan, customer, company, receipt
 
   const design = receiptDesign || {
     paperSize: '80mm',
-    headerText: `${company?.legalName || company?.name || '360Auto Finance'}`,
+    headerText: `${company?.legalName || company?.name || 'SNEHAM AUTO FINANCE'}`,
     footerText: 'Subject to branch jurisdiction. Retain receipt for HP/NOC closure.',
     showUpiQr: true,
     showSplitBreakdown: true,
@@ -44,7 +44,7 @@ export default function ReceiptModal({ receipt, loan, customer, company, receipt
   });
 
   const waMessage = [
-    `*${company?.name || '360Auto Finance'}* — Payment Receipt`,
+    `*${company?.name || 'SNEHAM AUTO FINANCE'}* — Payment Receipt`,
     `Receipt: ${receipt.receiptNo}`,
     `Loan: ${loan?.loanNo || receipt.loanId}`,
     `${collateralLabel}: ${collateralValue}`,
@@ -82,14 +82,14 @@ export default function ReceiptModal({ receipt, loan, customer, company, receipt
           <div className="text-center border-b border-dashed border-slate-300 pb-4">
             {design.showLogo && (
               company?.logoUrl ? (
-                <img src={company.logoUrl} alt="" className="mx-auto mb-2 h-10 w-10 rounded-xl object-contain" />
+                <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="mx-auto mb-2 h-10 w-10 rounded-xl object-contain" />
               ) : (
                 <div className="w-9 h-9 mx-auto mb-2 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center">
                   <CarFront className="w-5 h-5" />
                 </div>
               )
             )}
-            <div className="text-base font-extrabold text-blue-700">{company?.name || '360Auto Finance'}</div>
+            <div className="text-base font-extrabold text-blue-700">{company?.name || 'SNEHAM AUTO FINANCE'}</div>
             <div className="text-[11px] text-slate-600 mt-0.5">{design.headerText}</div>
             <div className="text-[10.5px] text-slate-500 mt-0.5">{company?.address}</div>
             <div className="text-[10.5px] text-slate-500">GSTIN: {company?.gstin} · Ph: {company?.phone}</div>
@@ -174,7 +174,7 @@ export default function ReceiptModal({ receipt, loan, customer, company, receipt
             <div className="flex items-center justify-between gap-3 bg-sky-50 border border-sky-100 rounded-xl p-3">
               <div className="text-xs text-slate-700 space-y-0.5 min-w-0">
                 <div className="font-bold text-sky-900">UPI Payment QR</div>
-                <div className="font-mono text-[10.5px] text-sky-700 truncate">{company?.upiId || '360auto@upi'}</div>
+                <div className="font-mono text-[10.5px] text-sky-700 truncate">{company?.upiId || 'snehamautofinance@upi'}</div>
                 <div className="text-[10.5px] text-slate-500">GPay · PhonePe · Paytm</div>
               </div>
               <div className="bg-white p-1.5 rounded-lg border border-sky-200 shrink-0">

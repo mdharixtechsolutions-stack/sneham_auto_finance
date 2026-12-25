@@ -178,12 +178,12 @@ export default function PendingListViews({ activeView, data, onRefresh, onToast,
     const fallback = `Dear {{customerName}}, reminder from {{companyName}}: Loan {{loanNo}} has overdue amount {{amount}} ({{dpd}} days past due). Please pay at the earliest.`;
     return fillTemplate(raw || fallback, {
       customerName: cust?.fullName || 'Customer',
-      companyName: data.company?.name || '360Auto Finance',
+      companyName: data.company?.name || 'SNEHAM AUTO FINANCE',
       loanNo: loan.loanNo,
       amount: formatINR(dueTotal),
       dpd: loan.dpdDays || 0,
       dueDate: getNextDueDate(loan),
-      upiId: data.company?.upiId || '360auto@upi',
+      upiId: data.company?.upiId || 'snehamautofinance@upi',
     });
   };
 

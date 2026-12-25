@@ -303,16 +303,16 @@ function buildInitialSeed() {
       nextSeq: 4001,
     },
     company: {
-      name: '360Auto Finance',
-      legalName: '360Auto Motor & Asset Finance Pvt. Ltd.',
+      name: 'SNEHAM AUTO FINANCE',
+      legalName: 'SNEHAM AUTO FINANCE',
       gstin: '33AAACA3601F1Z5',
       rbiLicenseNo: 'N-07.00894',
       phone: '+91 44 4812 3600',
       altPhone: '+91 98401 12200',
-      email: 'ops@360autofinance.in',
-      website: 'https://360autofinance.in',
+      email: 'ops@snehamautofinance.in',
+      website: 'https://snehamaf.harixtechsolutions.com',
       address: '42 Mount Road, Guindy Industrial Estate, Chennai, Tamil Nadu 600032',
-      upiId: '360autofinance@hdfcbank',
+      upiId: 'snehamautofinance@hdfcbank',
       paymentQrImage: '',
       logoUrl: '',
       defaultSettlementPct: 2.5,
@@ -321,8 +321,8 @@ function buildInitialSeed() {
     settings: {
       defaultSettlementPct: 2.5,
       whatsappTemplates: {
-        dueReminder: 'Dear {{customerName}}, EMI of {{emiAmount}} for loan {{loanNo}} is due on {{dueDate}}. Pay via UPI: {{upiId}}. - 360Auto Finance',
-        overdueNotice: 'URGENT: Loan {{loanNo}} is overdue by {{dpdDays}} days. Total pending: {{dueAmount}}. Please pay immediately to avoid seizure charges. - 360Auto Finance',
+        dueReminder: 'Dear {{customerName}}, EMI of {{emiAmount}} for loan {{loanNo}} is due on {{dueDate}}. Pay via UPI: {{upiId}}. - SNEHAM AUTO FINANCE',
+        overdueNotice: 'URGENT: Loan {{loanNo}} is overdue by {{dpdDays}} days. Total pending: {{dueAmount}}. Please pay immediately to avoid seizure charges. - SNEHAM AUTO FINANCE',
         receiptLink: 'Thank you {{customerName}}! Receipt {{receiptNo}} of {{amount}} received for {{loanNo}}. Balance: {{balance}}.',
         nocAlert: 'Congratulations {{customerName}}! Loan {{loanNo}} is closed. NOC & Form 35 are ready for collection at your branch.',
       },
@@ -337,7 +337,7 @@ function buildInitialSeed() {
       ],
       receiptDesign: {
         paperSize: '80mm',
-        headerText: '360Auto Motor & Asset Finance Pvt. Ltd. · NBFC N-07.00894',
+        headerText: 'SNEHAM AUTO FINANCE · NBFC N-07.00894',
         footerText: 'Subject to Chennai jurisdiction. Retain receipt for HP/NOC closure.',
         showUpiQr: true,
         showSplitBreakdown: true,
@@ -347,7 +347,7 @@ function buildInitialSeed() {
     },
     mobileAppConfig: {
       packageId: 'com.auto360.erp',
-      appName: '360Auto ERP Mobile',
+      appName: 'SNEHAM AUTO FINANCE',
       downloadUrl: '',
       forceUpdate: false,
       minSupportedVersion: '2.0.0',
@@ -476,12 +476,12 @@ function buildInitialSeed() {
       },
     ],
     users: [
-      { id: 'USR-ADMIN', branchId: 'BR-1', employeeCode: 'EMP-001', username: 'arvind', fullName: 'Arvind Subramanian', email: 'arvind@360auto.in', phone: '9840112200', roleSlug: 'superadmin', customPermissions: null, basicSalary: 85000, allowance: 15000, loginWindowStart: '00:00', loginWindowEnd: '23:59', isLocked: false, lastLocation: 'Chennai HO', avatarUrl: '/src/assets/images/avatar_admin_director_1797675152620.jpg' },
-      { id: 'USR-MGR1', branchId: 'BR-2', employeeCode: 'EMP-002', username: 'meera', fullName: 'Meera Krishnan', email: 'meera@360auto.in', phone: '9840223311', roleSlug: 'manager', customPermissions: null, basicSalary: 52000, allowance: 8000, loginWindowStart: '08:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Coimbatore West', avatarUrl: null },
-      { id: 'USR-OFF1', branchId: 'BR-1', employeeCode: 'EMP-003', username: 'priya', fullName: 'Priya Venkatesh', email: 'priya@360auto.in', phone: '9840299110', roleSlug: 'office_staff', customPermissions: null, basicSalary: 26000, allowance: 4000, loginWindowStart: '09:00', loginWindowEnd: '19:30', isLocked: false, lastLocation: 'Chennai HO Desk 2', avatarUrl: null },
-      { id: 'USR-CSH1', branchId: 'BR-1', employeeCode: 'EMP-004', username: 'vignesh', fullName: 'Vigneshwar Rao', email: 'vignesh@360auto.in', phone: '9840334422', roleSlug: 'cashier', customPermissions: null, basicSalary: 32000, allowance: 5000, loginWindowStart: '08:30', loginWindowEnd: '20:00', isLocked: false, lastLocation: 'Chennai Counter 1', avatarUrl: null },
-      { id: 'USR-COL1', branchId: 'BR-1', employeeCode: 'EMP-005', username: 'karthik', fullName: 'Karthik Rajan', email: 'karthik@360auto.in', phone: '9840445533', roleSlug: 'collection_staff', customPermissions: null, basicSalary: 22000, allowance: 4500, loginWindowStart: '07:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Guindy · Beat 1', avatarUrl: null },
-      { id: 'USR-COL2', branchId: 'BR-2', employeeCode: 'EMP-006', username: 'pradeep', fullName: 'Pradeep Kumar', email: 'pradeep@360auto.in', phone: '9840556644', roleSlug: 'collection_staff', customPermissions: null, basicSalary: 22000, allowance: 4500, loginWindowStart: '07:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Peelamedu · Beat 2', avatarUrl: null },
+      { id: 'USR-ADMIN', branchId: 'BR-1', employeeCode: 'EMP-001', username: 'arvind', fullName: 'Arvind Subramanian', email: 'arvind@snehamautofinance.in', phone: '9840112200', roleSlug: 'superadmin', customPermissions: null, basicSalary: 85000, allowance: 15000, loginWindowStart: '00:00', loginWindowEnd: '23:59', isLocked: false, lastLocation: 'Chennai HO', avatarUrl: '/src/assets/images/avatar_admin_director_1797675152620.jpg' },
+      { id: 'USR-MGR1', branchId: 'BR-2', employeeCode: 'EMP-002', username: 'meera', fullName: 'Meera Krishnan', email: 'meera@snehamautofinance.in', phone: '9840223311', roleSlug: 'manager', customPermissions: null, basicSalary: 52000, allowance: 8000, loginWindowStart: '08:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Coimbatore West', avatarUrl: null },
+      { id: 'USR-OFF1', branchId: 'BR-1', employeeCode: 'EMP-003', username: 'priya', fullName: 'Priya Venkatesh', email: 'priya@snehamautofinance.in', phone: '9840299110', roleSlug: 'office_staff', customPermissions: null, basicSalary: 26000, allowance: 4000, loginWindowStart: '09:00', loginWindowEnd: '19:30', isLocked: false, lastLocation: 'Chennai HO Desk 2', avatarUrl: null },
+      { id: 'USR-CSH1', branchId: 'BR-1', employeeCode: 'EMP-004', username: 'vignesh', fullName: 'Vigneshwar Rao', email: 'vignesh@snehamautofinance.in', phone: '9840334422', roleSlug: 'cashier', customPermissions: null, basicSalary: 32000, allowance: 5000, loginWindowStart: '08:30', loginWindowEnd: '20:00', isLocked: false, lastLocation: 'Chennai Counter 1', avatarUrl: null },
+      { id: 'USR-COL1', branchId: 'BR-1', employeeCode: 'EMP-005', username: 'karthik', fullName: 'Karthik Rajan', email: 'karthik@snehamautofinance.in', phone: '9840445533', roleSlug: 'collection_staff', customPermissions: null, basicSalary: 22000, allowance: 4500, loginWindowStart: '07:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Guindy · Beat 1', avatarUrl: null },
+      { id: 'USR-COL2', branchId: 'BR-2', employeeCode: 'EMP-006', username: 'pradeep', fullName: 'Pradeep Kumar', email: 'pradeep@snehamautofinance.in', phone: '9840556644', roleSlug: 'collection_staff', customPermissions: null, basicSalary: 22000, allowance: 4500, loginWindowStart: '07:00', loginWindowEnd: '21:00', isLocked: false, lastLocation: 'Peelamedu · Beat 2', avatarUrl: null },
     ],
     attendance: [
       { id: 'ATT-1', date: todayOffset(0), staffId: 'USR-ADMIN', branchId: 'BR-1', status: 'present', checkIn: '09:05', checkOut: '18:30', notes: 'HO Operations' },
@@ -674,12 +674,12 @@ function buildInitialSeed() {
     templates: [
       { id: 'TPL-1', code: 'LOAN_FORM', name: 'Loan Application Form', docType: 'loan_form', body: 'Application for {{loanType}} loan by {{customerName}} ({{phone}}). Requested amount: {{principalAmount}}.' },
       { id: 'TPL-2', code: 'SANCTION', name: 'Sanction Letter', docType: 'sanction_letter', body: 'We sanction {{loanNo}} for {{principalAmount}} at {{annualInterestRate}}% ({{interestType}}) payable in {{tenure}} {{frequency}} installments.' },
-      { id: 'TPL-3', code: 'AGREEMENT', name: 'Loan / Hypothecation Agreement', docType: 'agreement', body: 'Agreement executed between 360Auto Finance and {{customerName}} secured by {{collateralRef}}.' },
+      { id: 'TPL-3', code: 'AGREEMENT', name: 'Loan / Hypothecation Agreement', docType: 'agreement', body: 'Agreement executed between SNEHAM AUTO FINANCE and {{customerName}} secured by {{collateralRef}}.' },
       { id: 'TPL-4', code: 'NOTICE', name: 'Overdue Demand Notice', docType: 'notice', body: 'Loan {{loanNo}} is overdue by {{dpdDays}} days. Pay dues within 7 days to avoid recovery proceedings.' },
       { id: 'TPL-5', code: 'NOC', name: 'No Objection Certificate (Form 35)', docType: 'noc', body: 'We confirm full closure of {{loanNo}} for {{customerName}} and release hypothecation / title deed.' },
     ],
     auditLogs: [
-      { id: 'AUD-1', timestamp: `${todayOffset(0)}T09:15:00Z`, userName: 'Arvind Subramanian', roleSlug: 'superadmin', moduleKey: 'dashboard', action: 'VIEW', entity: 'ERP', details: 'Opened 360Auto ERP dashboard', source: 'web' },
+      { id: 'AUD-1', timestamp: `${todayOffset(0)}T09:15:00Z`, userName: 'Arvind Subramanian', roleSlug: 'superadmin', moduleKey: 'dashboard', action: 'VIEW', entity: 'ERP', details: 'Opened SNEHAM AUTO FINANCE dashboard', source: 'web' },
       { id: 'AUD-2', timestamp: `${todayOffset(0)}T09:42:00Z`, userName: 'Vigneshwar Rao', roleSlug: 'cashier', moduleKey: 'billing', action: 'CREATE', entity: 'RCP/2026/5001', details: 'Issued UPI EMI receipt ₹18,665 for VL/2026/0001', source: 'web' },
       { id: 'AUD-3', timestamp: `${todayOffset(0)}T10:15:00Z`, userName: 'Karthik Rajan', roleSlug: 'collection_staff', moduleKey: 'billing', action: 'CREATE', entity: 'RCP/2026/5002', details: 'Spot cash receipt ₹6,554 synced from Android app', source: 'mobile_android' },
     ],
@@ -707,7 +707,7 @@ function buildInitialSeed() {
       {
         id: 'APR-1', entityType: 'receipt', loanId: 'LN-1003', loanNo: 'VL/2026/0003', requestedBy: 'Pradeep Kumar', requestedById: 'USR-COL2',
         requestedDate: todayOffset(-3), submittedAt: new Date().toISOString(), amount: 12008, paymentMode: 'cash',
-        remarks: 'Offline receipt collected during network outage 3 days ago', ip: '127.0.0.1', userAgent: '360Auto Mobile', status: 'pending',
+        remarks: 'Offline receipt collected during network outage 3 days ago', ip: '127.0.0.1', userAgent: 'SNEHAM AUTO FINANCE Mobile', status: 'pending',
       },
     ],
     syncConflicts: [],
@@ -843,6 +843,7 @@ export function logLogin(user, method, source = 'Web Desktop', status = 'success
 
 export function nextId(prefix) {
   const db = getDb();
-  db.meta.nextSeq = (db.meta.nextSeq || 4001) + 1;
+  const current = Number(db.meta.nextSeq);
+  db.meta.nextSeq = (Number.isFinite(current) && current >= 1000 ? current : 4001) + 1;
   return `${prefix}-${db.meta.nextSeq}`;
 }

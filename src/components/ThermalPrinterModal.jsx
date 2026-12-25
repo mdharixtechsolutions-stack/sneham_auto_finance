@@ -15,9 +15,9 @@ function loadPrefs() {
 
 export default function ThermalPrinterModal({ open, onClose, company, onToast }) {
   const initial = loadPrefs();
-  const [deviceName, setDeviceName] = useState(initial.deviceName || '360Auto-BT-5802');
+  const [deviceName, setDeviceName] = useState(initial.deviceName || 'SNEHAM AUTO FINANCE-BT-5802');
   const [paperWidth, setPaperWidth] = useState(initial.paperWidth || '80mm');
-  const [headerText, setHeaderText] = useState(initial.headerText || company?.name || '360Auto Finance');
+  const [headerText, setHeaderText] = useState(initial.headerText || company?.name || 'SNEHAM AUTO FINANCE');
   const [footerText, setFooterText] = useState(initial.footerText || 'Thank you! Retain slip for HP/NOC closure.');
   const [autoCut, setAutoCut] = useState(initial.autoCut ?? true);
   const [connected, setConnected] = useState(Boolean(initial.connected));
@@ -166,7 +166,7 @@ export default function ThermalPrinterModal({ open, onClose, company, onToast })
                 }`}
               >
                 {company?.logoUrl && (
-                  <img src={company.logoUrl} alt="" className="mx-auto h-8 w-8 object-contain" />
+                  <img loading="lazy" decoding="async" src={company.logoUrl} alt="" className="mx-auto h-8 w-8 object-contain" />
                 )}
                 <div className="text-center font-bold">{headerText}</div>
                 <div className="text-center text-[9.5px] text-slate-500">{company?.phone || '+91 44 4812 3600'}</div>

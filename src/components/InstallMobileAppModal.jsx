@@ -41,7 +41,7 @@ export default function InstallMobileAppModal({
   const { canInstall, installed, isIos, install } = usePwaInstall();
   const apkUrl = getAbsoluteUrl(apkRelease?.downloadUrl || config?.effectiveDownloadUrl || latest?.downloadUrl || configuredDownloadUrl);
   const hasLocalApk = apkRelease?.sourceType === 'local' || (!apkRelease && config?.localApkPresent);
-  const apkFileName = apkRelease?.fileName || config?.localApkFileName || latest?.fileName || '360Auto-Admin.apk';
+  const apkFileName = apkRelease?.fileName || config?.localApkFileName || latest?.fileName || 'SNEHAM AUTO FINANCE-Admin.apk';
   const apkFileSize = hasLocalApk
     ? apkRelease?.sizeFormatted || latest?.fileSize || `${(Number(config?.localApkSizeBytes) / (1024 * 1024)).toFixed(2)} MB`
     : apkRelease?.sourceType === 'https' || config?.apkDownloadSource === 'https'
@@ -62,7 +62,7 @@ export default function InstallMobileAppModal({
       if (result.outcome === 'unavailable') {
         setInstallError('The browser install prompt is unavailable. Use the browser instructions below.');
       } else if (result.outcome !== 'accepted') {
-        setInstallError('Installation was cancelled. You can install 360Auto later from your browser menu.');
+        setInstallError('Installation was cancelled. You can install SNEHAM AUTO FINANCE later from your browser menu.');
       }
     } catch (error) {
       setInstallError(error.message || 'The install prompt could not be opened.');
@@ -74,7 +74,7 @@ export default function InstallMobileAppModal({
       open={open}
       onClose={onClose}
       title="Install / Mobile APK"
-      subtitle="Choose the Admin Android package or install 360Auto as a web app."
+      subtitle="Choose the Admin Android package or install SNEHAM AUTO FINANCE as a web app."
       maxWidth="max-w-3xl"
     >
       <div className="space-y-5">
@@ -233,13 +233,13 @@ export default function InstallMobileAppModal({
                   <Sparkles className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-bold text-slate-900">Install 360Auto Web App</h3>
+                  <h3 className="text-base font-bold text-slate-900">Install SNEHAM AUTO FINANCE Web App</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                    Add the current 360Auto site to your device for quick, app-like access. Your account permissions remain unchanged.
+                    Add the current SNEHAM AUTO FINANCE site to your device for quick, app-like access. Your account permissions remain unchanged.
                   </p>
                   {installed && (
                     <p className="mt-3 rounded-lg border border-emerald-200 bg-white/80 px-3 py-2 text-sm font-semibold text-emerald-800">
-                      360Auto is already installed on this device.
+                      SNEHAM AUTO FINANCE is already installed on this device.
                     </p>
                   )}
                   {canInstall && !installed && (
@@ -257,7 +257,7 @@ export default function InstallMobileAppModal({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <InstallInstruction title="Chrome / Edge on desktop" text="Open the browser menu and choose Install 360Auto, Install page as app, or Add to desktop." />
+              <InstallInstruction title="Chrome / Edge on desktop" text="Open the browser menu and choose Install SNEHAM AUTO FINANCE, Install page as app, or Add to desktop." />
               <InstallInstruction title="Android" text="In Chrome, open the menu (⋮) and choose Install app or Add to Home screen." />
               <InstallInstruction title="iPhone / iPad" text="In Safari, tap Share, then choose Add to Home Screen." />
               <InstallInstruction title="Prompt unavailable?" text="Confirm the site is served over HTTPS (or localhost), then use the browser menu instructions for your device." />
@@ -271,7 +271,7 @@ export default function InstallMobileAppModal({
               Open current web app <ExternalLink className="h-3.5 w-3.5" />
             </a>
             {isIos && !canInstall && !installed && (
-              <p className="text-xs font-medium text-blue-800">On this Apple device, use Safari’s Share menu to add 360Auto to your Home Screen.</p>
+              <p className="text-xs font-medium text-blue-800">On this Apple device, use Safari’s Share menu to add SNEHAM AUTO FINANCE to your Home Screen.</p>
             )}
           </section>
         )}

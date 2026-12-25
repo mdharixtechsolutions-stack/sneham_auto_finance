@@ -9,7 +9,7 @@ export const LANGUAGES = [
 
 export const TRANSLATIONS = {
   en: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'Dashboard',
     master: 'Master',
     billing: 'Billing',
@@ -95,6 +95,8 @@ export const TRANSLATIONS = {
     expiryAlerts: 'RC / Ins / FC / Permit',
     blacklistDefaulters: 'Blacklist & Defaulters',
     bounceTracker: 'Cheque / NACH Bounce',
+    demandCollectionReport: 'Demand Collection Report',
+    todayCollectionsReport: 'Today Collections Report',
     processingFeesReport: 'Processing Fees Report',
     cashHandoverTally: 'Cash Handover Tally',
     branchPnl: 'Branch-wise P&L',
@@ -103,7 +105,7 @@ export const TRANSLATIONS = {
     thermalPrinter: 'Thermal Printer',
   },
   ta: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'முகப்பு பலகை',
     master: 'மாஸ்டர்',
     billing: 'பில்லிங்',
@@ -187,7 +189,7 @@ export const TRANSLATIONS = {
     viewAll: 'அனைத்தையும் பார்',
   },
   te: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'డ్యాష్‌బోర్డ్',
     master: 'మాస్టర్',
     billing: 'బిల్లింగ్',
@@ -271,7 +273,7 @@ export const TRANSLATIONS = {
     viewAll: 'అన్నీ చూడండి',
   },
   hi: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'डैशबोर्ड',
     master: 'मास्टर',
     billing: 'बिलिंग',
@@ -355,7 +357,7 @@ export const TRANSLATIONS = {
     viewAll: 'सभी देखें',
   },
   kn: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
     master: 'ಮಾಸ್ಟರ್',
     billing: 'ಬಿಲ್ಲಿಂಗ್',
@@ -439,7 +441,7 @@ export const TRANSLATIONS = {
     viewAll: 'ಎಲ್ಲ ನೋಡಿ',
   },
   ml: {
-    brand: '360Auto',
+    brand: 'SNEHAM AUTO FINANCE',
     dashboard: 'ഡാഷ്‌ബോർഡ്',
     master: 'മാസ്റ്റർ',
     billing: 'ബില്ലിംഗ്',

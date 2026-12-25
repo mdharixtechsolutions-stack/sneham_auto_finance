@@ -328,7 +328,7 @@ export default function VoiceFinanceAssistant({
       receiptDate: new Date().toISOString().slice(0, 10),
       syncSource: 'web',
       source: 'voice_assistant',
-      remarks: `Confirmed via 360Auto voice assistant${pendingAction.intent === 'settlement' ? ' · settlement' : ''}`,
+      remarks: `Confirmed via SNEHAM AUTO FINANCE voice assistant${pendingAction.intent === 'settlement' ? ' · settlement' : ''}`,
       clientUuid: pendingAction.clientUuid,
       client_uuid: pendingAction.clientUuid,
     };
@@ -400,7 +400,7 @@ export default function VoiceFinanceAssistant({
               <Bot className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-extrabold text-slate-900">360Auto Finance Assistant</div>
+              <div className="truncate text-sm font-extrabold text-slate-900">SNEHAM AUTO FINANCE Assistant</div>
               <div className="text-[11px] font-medium text-emerald-700">Preview required · secure posting</div>
             </div>
           </div>

@@ -149,7 +149,7 @@ export default function SettingsViews({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `360auto_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `sneham_auto_finance_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       onToast('Full ERP JSON backup downloaded.');
@@ -208,7 +208,7 @@ export default function SettingsViews({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '360auto_customers_sample.csv';
+    a.download = 'sneham_auto_finance_customers_sample.csv';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -415,9 +415,9 @@ export default function SettingsViews({
               {receiptDesign.showUpiQr && (
                 <div className="flex justify-center py-1">
                   {data.company?.paymentQrImage ? (
-                    <img src={data.company.paymentQrImage} alt="UPI QR" className="w-16 h-16 object-contain rounded border border-slate-200" />
+                    <img loading="lazy" decoding="async" src={data.company.paymentQrImage} alt="UPI QR" className="w-16 h-16 object-contain rounded border border-slate-200" />
                   ) : (
-                    <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(data.company?.upiId || '360auto@upi')}`} size={56} />
+                    <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(data.company?.upiId || 'snehamautofinance@upi')}`} size={56} />
                   )}
                 </div>
               )}
@@ -484,7 +484,7 @@ export default function SettingsViews({
   if (activeView === 'settings-language') {
     return (
       <div className="space-y-5">
-        <PageHeader title="Multi Language" subtitle="Switch 360Auto interface across English, Tamil, Telugu, Hindi, Kannada, and Malayalam" />
+        <PageHeader title="Multi Language" subtitle="Switch SNEHAM AUTO FINANCE interface across English, Tamil, Telugu, Hindi, Kannada, and Malayalam" />
         <SectionCard title="Select Display Language">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {LANGUAGES.map((l) => {
@@ -548,7 +548,7 @@ export default function SettingsViews({
               <input type="number" step="0.1" min="0" max="100" className={inputCls} value={company.defaultSettlementPct ?? 2.5} onChange={(e) => setCompany({ ...company, defaultSettlementPct: e.target.value })} />
             </Field>
             <Field label="Collection UPI ID" hint="Used in dynamic QR codes & reminders">
-              <input className={inputCls} value={company.upiId || ''} onChange={(e) => setCompany({ ...company, upiId: e.target.value })} placeholder="360auto@upi" />
+              <input className={inputCls} value={company.upiId || ''} onChange={(e) => setCompany({ ...company, upiId: e.target.value })} placeholder="snehamautofinance@upi" />
             </Field>
             <div className="md:col-span-2">
               <Field label="Registered Address"><textarea rows={2} className={inputCls} value={company.address || ''} onChange={(e) => setCompany({ ...company, address: e.target.value })} /></Field>
@@ -556,7 +556,7 @@ export default function SettingsViews({
             <div className="flex items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/60 p-3">
               <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-200 bg-white">
                 {company.logoUrl ? (
-                  <img src={company.logoUrl} alt="Company logo preview" className="h-full w-full object-contain p-1" />
+                  <img loading="lazy" decoding="async" src={company.logoUrl} alt="Company logo preview" className="h-full w-full object-contain p-1" />
                 ) : (
                   <Building2 className="h-8 w-8 text-blue-400" />
                 )}
@@ -590,9 +590,9 @@ export default function SettingsViews({
             <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/60 flex items-center gap-3">
               <div className="w-20 h-20 rounded-xl bg-white border border-sky-200 flex items-center justify-center overflow-hidden shrink-0">
                 {company.paymentQrImage ? (
-                  <img src={company.paymentQrImage} alt="Uploaded Payment QR" className="w-full h-full object-contain" />
+                  <img loading="lazy" decoding="async" src={company.paymentQrImage} alt="Uploaded Payment QR" className="w-full h-full object-contain" />
                 ) : (
-                  <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(company.upiId || '360auto@upi')}`} size={64} />
+                  <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(company.upiId || 'snehamautofinance@upi')}`} size={64} />
                 )}
               </div>
               <div className="space-y-1.5 text-xs min-w-0">
@@ -660,7 +660,7 @@ export default function SettingsViews({
             <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
               <Upload className="w-4 h-4" /> Restore Backup (JSON)
             </div>
-            <p className="text-[11px] text-amber-800/80">Upload a previously exported 360Auto JSON snapshot to restore core ERP records.</p>
+            <p className="text-[11px] text-amber-800/80">Upload a previously exported SNEHAM AUTO FINANCE JSON snapshot to restore core ERP records.</p>
             <label className={`${dangerBtnCls} cursor-pointer w-fit`}>
               <Upload className="w-4 h-4" /> Upload JSON Snapshot
               <input type="file" accept="application/json,.json" className="hidden" onChange={handleRestoreBackup} disabled={busyIo} />

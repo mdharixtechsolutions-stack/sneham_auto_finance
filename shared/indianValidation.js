@@ -42,8 +42,7 @@ export const STATE_REGISTRATION_FORMATS = Object.fromEntries(
 );
 
 export function normalizeIndianMobile(value) {
-  const digits = String(value ?? '').replace(/\D/g, '');
-  return digits.length === 10 ? digits : '';
+  return String(value ?? '').replace(/\D/g, '').slice(0, 10);
 }
 
 export function validateIndianMobile(value, { required = false } = {}) {

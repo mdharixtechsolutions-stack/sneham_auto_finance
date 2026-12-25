@@ -605,9 +605,9 @@ export default function FdEntryView({ data, onRefresh, onToast, onRequireAuth })
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 border-b-2 border-blue-100 pb-3">
               <div className="min-w-0">
                 {data.company?.logoUrl && (
-                  <img src={data.company.logoUrl} alt="" className="mb-2 h-11 w-11 object-contain" />
+                  <img loading="lazy" decoding="async" src={data.company.logoUrl} alt="" className="mb-2 h-11 w-11 object-contain" />
                 )}
-                <div className="text-lg font-extrabold text-blue-700 tracking-tight">{data.company?.name || '360Auto Finance'}</div>
+                <div className="text-lg font-extrabold text-blue-700 tracking-tight">{data.company?.name || 'SNEHAM AUTO FINANCE'}</div>
                 <div className="text-[11px] text-slate-600 mt-0.5">{data.company?.address}</div>
                 <div className="text-[11px] text-slate-500">Branch: {branchName(certFd.branchId)} ({branchCode(certFd.branchId)})</div>
               </div>
@@ -649,7 +649,7 @@ export default function FdEntryView({ data, onRefresh, onToast, onRequireAuth })
             </div>
 
             <div className="text-[10.5px] text-slate-500 leading-relaxed">
-              This certificate confirms receipt of the Fixed Deposit stated above under the terms of {data.company?.name || '360Auto Finance'}. Subject to branch verification upon maturity or premature withdrawal request.
+              This certificate confirms receipt of the Fixed Deposit stated above under the terms of {data.company?.name || 'SNEHAM AUTO FINANCE'}. Subject to branch verification upon maturity or premature withdrawal request.
             </div>
 
             <div className="grid grid-cols-2 gap-8 pt-4 border-t border-dashed border-slate-300">

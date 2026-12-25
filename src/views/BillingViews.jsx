@@ -440,13 +440,13 @@ export default function BillingViews({ data, onRefresh, onToast, onRequireAuth, 
               </div>
               <div className="bg-white p-2.5 rounded-xl border border-sky-200">
                 {data.company?.paymentQrImage ? (
-                  <img src={data.company.paymentQrImage} alt="Payment QR" className="w-[116px] h-[116px] object-contain" />
+                  <img loading="lazy" decoding="async" src={data.company.paymentQrImage} alt="Payment QR" className="w-[116px] h-[116px] object-contain" />
                 ) : (
                   <QRCodeSVG value={upiUri} size={116} fgColor="#0F172A" bgColor="#FFFFFF" />
                 )}
               </div>
               <div className="text-sm font-extrabold font-mono text-sky-950 mt-2">{formatINRExact(paymentMode === 'split' ? splitCheck.bank : effectiveAmount)}</div>
-              <div className="text-[11px] font-mono text-sky-700 mt-0.5">{data.company?.upiId || '360auto@upi'}</div>
+              <div className="text-[11px] font-mono text-sky-700 mt-0.5">{data.company?.upiId || 'snehamautofinance@upi'}</div>
             </div>
           </form>
         ) : (

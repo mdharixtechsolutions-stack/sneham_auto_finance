@@ -54,7 +54,7 @@ const LOGIN_COPY = {
     branchNone: 'No active branches configured',
     signInBtn: 'Secure Sign In',
     signingInBtn: 'Signing In…',
-    adminCredentials: 'Admin login: admin123 / 123456',
+    adminCredentials: 'Enter your SNEHAM AUTO FINANCE admin credentials',
     firstRunLink: 'First-Run Admin Setup',
     backToLogin: 'Back to Sign In',
     setupHeading: 'Claim Admin Password',
@@ -64,7 +64,7 @@ const LOGIN_COPY = {
     contactLabel: 'Contact: +91 93420 09689',
     supportBtn: 'Support',
     supportTitle: 'Harix Tech Solutions Support',
-    supportSub: 'Technical assistance for 360Auto Finance branches & field staff',
+    supportSub: 'Technical assistance for SNEHAM AUTO FINANCE branches & field staff',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
   },
@@ -96,7 +96,7 @@ const LOGIN_COPY = {
     signInBtn: 'பாதுகாப்பாக உள்நுழையவும்',
     signingInBtn: 'உள்நுழைகிறது…',
     orText: 'அல்லது',
-    adminCredentials: 'நிர்வாகி உள்நுழைவு: admin123 / 123456',
+    adminCredentials: 'உங்கள் SNEHAM AUTO FINANCE நிர்வாகி விவரங்களை உள்ளிடவும்',
     firstRunLink: 'முதல் நிர்வாகி அமைப்பு',
     backToLogin: 'உள்நுழைவுக்குத் திரும்பவும்',
     setupHeading: 'நிர்வாகி கடவுச்சொல் அமைக்கவும்',
@@ -106,7 +106,7 @@ const LOGIN_COPY = {
     contactLabel: 'தொடர்பு: +91 93420 09689',
     supportBtn: 'ஆதரவு',
     supportTitle: 'Harix Tech Solutions ஆதரவு',
-    supportSub: '360Auto Finance கிளைகள் மற்றும் கள ஊழியர்களுக்கான தொழில்நுட்ப உதவி',
+    supportSub: 'SNEHAM AUTO FINANCE கிளைகள் மற்றும் கள ஊழியர்களுக்கான தொழில்நுட்ப உதவி',
     showPassword: 'கடவுச்சொல்லைக் காட்டு',
     hidePassword: 'கடவுச்சொல்லை மறை',
   },
@@ -119,7 +119,7 @@ function CompanyLogoMark({ subtitle, companyName, logoUrl }) {
   return (
     <div className="inline-flex items-center gap-2 sm:gap-3 bg-white/80 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl shadow-[0_8px_24px_rgba(6,43,101,0.12)] border border-white/90 min-w-0">
       {logoUrl ? (
-        <img src={logoUrl} alt="" className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-lg object-contain bg-white" />
+        <img loading="lazy" decoding="async" src={logoUrl} alt="" className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-lg object-contain bg-white" />
       ) : (
         <svg
           viewBox="0 0 40 40"
@@ -136,7 +136,7 @@ function CompanyLogoMark({ subtitle, companyName, logoUrl }) {
       )}
       <div className="leading-tight min-w-0">
         <div className="text-[13px] sm:text-[15px] font-extrabold tracking-tight text-[#062B65] whitespace-nowrap">
-          {companyName || '360Auto Finance'}
+          {companyName || 'SNEHAM AUTO FINANCE'}
         </div>
         <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">{subtitle}</div>
       </div>
@@ -145,7 +145,7 @@ function CompanyLogoMark({ subtitle, companyName, logoUrl }) {
 }
 
 /**
- * Custom 360Auto Finance automobile speedometer + car silhouette emblem.
+ * Custom SNEHAM AUTO FINANCE automobile speedometer + car silhouette emblem.
  */
 function Auto360Emblem({ size = 'md' }) {
   const isLg = size === 'lg';
@@ -204,15 +204,15 @@ export default function LoginPage({
   const [branches, setBranches] = useState([]);
   const [companyBranding, setCompanyBranding] = useState(null);
   const [branchesLoading, setBranchesLoading] = useState(true);
-  const [username, setUsername] = useState('admin123');
-  const [password, setPassword] = useState('123456');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [branchId, setBranchId] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
-  const companyName = companyBranding?.name || '360Auto Finance';
+  const companyName = companyBranding?.name || 'SNEHAM AUTO FINANCE';
 
   useEffect(() => {
     let cancelled = false;

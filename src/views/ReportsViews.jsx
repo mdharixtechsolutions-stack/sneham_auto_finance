@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader, SectionCard, Field, inputCls, secondaryBtnCls, primaryBtnCls, statusTextClass, formatLabel } from '../components/ui/Primitives.jsx';
 import CompanyPrintBranding from '../components/CompanyPrintBranding.jsx';
@@ -18,6 +18,8 @@ function downloadCsv(filename, headers, rows) {
 }
 
 const REPORT_META = {
+  'reports-demand-collection': { title: 'Demand Collection Report', subtitle: 'Day-wise EMI demand list with Paid and Non-Paid filter options' },
+  'reports-today-collections': { title: 'Today Collections Report', subtitle: 'Loan count, receipt count, and Cash vs UPI/Bank collection amount summary' },
   'reports-active': { title: 'Active Loan Report', subtitle: 'All active & overdue Vehicle and Mortgage loan accounts' },
   'reports-closed': { title: 'Closed Loan Report (NOC Status)', subtitle: 'Closed & foreclosed loans with issued Form 35 / NOC numbers' },
   'reports-agent': { title: 'Agent Reports', subtitle: 'Field collection performance and commission summary' },
@@ -35,16 +37,32 @@ const REPORT_META = {
 };
 
 const VEHICLE_CONDITION_REPORTS = new Set([
-  'reports-active', 'reports-closed', 'reports-agent', 'reports-dealer',
+  'reports-demand-collection', 'reports-today-collections', 'reports-active', 'reports-closed', 'reports-agent', 'reports-dealer',
   'reports-staff-collections', 'reports-total', 'reports-principal',
   'reports-interest', 'reports-processing-fees', 'reports-penalty',
   'reports-insurance-margin', 'reports-seizing', 'reports-seizing-bata',
 ]);
 
 export default function ReportsViews({ activeView, data }) {
-  const [dateFrom, setDateFrom] = useState('2025-01-01');
-  const [dateTo, setDateTo] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [dateFrom, setDateFrom] = useState(
+    activeView === 'reports-demand-collection' || activeView === 'reports-today-collections' ? todayIso : '2025-01-01',
+  );
+  const [dateTo, setDateTo] = useState(
+    activeView === 'reports-demand-collection' || activeView === 'reports-today-collections' ? todayIso : new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  );
   const [conditionFilter, setConditionFilter] = useState('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
+  const [modeFilter, setModeFilter] = useState('all');
+
+  useEffect(() => {
+    if (activeView === 'reports-demand-collection' || activeView === 'reports-today-collections') {
+      setDateFrom(todayIso);
+      setDateTo(todayIso);
+      setPaymentStatusFilter('all');
+      setModeFilter('all');
+    }
+  }, [activeView, todayIso]);
 
   const meta = REPORT_META[activeView] || REPORT_META['reports-active'];
 
@@ -73,6 +91,120 @@ export default function ReportsViews({ activeView, data }) {
         principal: roundMoney(loans.reduce((sum, loan) => sum + (Number(loan.principalAmount) || 0), 0)),
       };
     });
+
+    if (activeView === 'reports-demand-collection') {
+      const custById = new Map((data.customers || []).map((c) => [c.id, c]));
+      const allDemand = [];
+      for (const loan of loansMatchingCondition) {
+        if (!['active', 'overdue', 'due', 'closed', 'foreclosed'].includes(String(loan.status || '').toLowerCase())) continue;
+        const cust = custById.get(loan.customerId);
+        for (const inst of loan.schedule || []) {
+          if (!inRange(inst.dueDate)) continue;
+          const demandAmt = roundMoney(Number(inst.emiAmount) || 0);
+          const paidAmt = roundMoney((Number(inst.paidPrincipal) || 0) + (Number(inst.paidInterest) || 0));
+          const balanceAmt = roundMoney(Math.max(0, demandAmt - paidAmt));
+          const isPaid = String(inst.status || '').toLowerCase() === 'paid' || (demandAmt > 0 && paidAmt >= demandAmt - 0.01);
+          allDemand.push({
+            dueDate: inst.dueDate || '—',
+            loanNo: loan.loanNo || loan.id,
+            borrower: cust?.fullName || loan.customerId || '—',
+            phone: cust?.phone || '—',
+            installmentNo: inst.installmentNo,
+            demandAmt,
+            paidAmt,
+            balanceAmt,
+            isPaid,
+            statusLabel: isPaid ? 'Paid' : (paidAmt > 0 ? 'Partial' : 'Non-Paid'),
+          });
+        }
+      }
+      allDemand.sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.loanNo).localeCompare(String(b.loanNo)));
+
+      const paidItems = allDemand.filter((r) => r.isPaid);
+      const unpaidItems = allDemand.filter((r) => !r.isPaid);
+      const totalDemandAmt = roundMoney(allDemand.reduce((s, r) => s + r.demandAmt, 0));
+      const totalPaidAmt = roundMoney(allDemand.reduce((s, r) => s + r.paidAmt, 0));
+      const totalUnpaidAmt = roundMoney(allDemand.reduce((s, r) => s + r.balanceAmt, 0));
+      const collectionPct = totalDemandAmt > 0 ? ((totalPaidAmt / totalDemandAmt) * 100).toFixed(1) : '0.0';
+
+      const filtered = paymentStatusFilter === 'paid'
+        ? paidItems
+        : paymentStatusFilter === 'unpaid'
+          ? unpaidItems
+          : allDemand;
+
+      return {
+        summaryLabel: paymentStatusFilter === 'paid'
+          ? `Paid (${paidItems.length} installments)`
+          : paymentStatusFilter === 'unpaid'
+            ? `Non-Paid (${unpaidItems.length} installments)`
+            : `Total Demand (${allDemand.length} installments)`,
+        summaryValue: formatINRExact(
+          paymentStatusFilter === 'paid'
+            ? filtered.reduce((s, r) => s + r.paidAmt, 0)
+            : paymentStatusFilter === 'unpaid'
+              ? filtered.reduce((s, r) => s + r.balanceAmt, 0)
+              : totalDemandAmt
+        ),
+        headers: ['Due Date', 'Loan No', 'Borrower', 'Phone', 'Inst #', 'Demand (EMI)', 'Paid', 'Balance', 'Status'],
+        rows: filtered.map((r) => [r.dueDate, r.loanNo, r.borrower, r.phone, r.installmentNo, r.demandAmt, r.paidAmt, r.balanceAmt, r.statusLabel]),
+        numericCols: [4, 5, 6, 7],
+        cards: [
+          { label: `Total Demand (${allDemand.length})`, value: formatINRExact(totalDemandAmt), theme: 'bg-blue-50 border-blue-200 text-blue-900' },
+          { label: `Paid (${paidItems.length})`, value: formatINRExact(totalPaidAmt), theme: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+          { label: `Non-Paid Balance (${unpaidItems.length})`, value: formatINRExact(totalUnpaidAmt), theme: 'bg-rose-50 border-rose-200 text-rose-900' },
+          { label: 'Collection %', value: `${collectionPct}%`, theme: 'bg-amber-50 border-amber-200 text-amber-900' },
+        ],
+        vehicleConditionBreakdown,
+      };
+    }
+
+    if (activeView === 'reports-today-collections') {
+      const custById = new Map((data.customers || []).map((c) => [c.id, c]));
+      const loanById = new Map((data.loans || []).map((l) => [l.id, l]));
+      const inDateReceipts = receiptsMatchingCondition.filter((r) => inRange(r.date || r.createdAt));
+      const cashTotal = roundMoney(inDateReceipts.filter((r) => String(r.paymentMode || '').toLowerCase() === 'cash').reduce((s, r) => s + (Number(r.amountReceived) || 0), 0));
+      const upiBankTotal = roundMoney(inDateReceipts.filter((r) => String(r.paymentMode || '').toLowerCase() !== 'cash').reduce((s, r) => s + (Number(r.amountReceived) || 0), 0));
+      const filtered = inDateReceipts.filter((r) => {
+        if (modeFilter === 'cash') return String(r.paymentMode || '').toLowerCase() === 'cash';
+        if (modeFilter === 'online') return String(r.paymentMode || '').toLowerCase() !== 'cash';
+        return true;
+      });
+      const uniqueLoans = new Set(filtered.map((r) => r.loanId).filter(Boolean)).size;
+      const totalAmt = roundMoney(filtered.reduce((s, r) => s + (Number(r.amountReceived) || 0), 0));
+
+      return {
+        summaryLabel: `Collected (${uniqueLoans} loan(s) · ${filtered.length} receipt(s))`,
+        summaryValue: formatINRExact(totalAmt),
+        headers: ['Receipt No', 'Date', 'Loan No', 'Borrower', 'Phone', 'Type', 'Mode', 'Principal', 'Interest', 'Penalty/OD', 'Total', 'Collected By'],
+        rows: filtered.map((r) => {
+          const loan = loanById.get(r.loanId);
+          const cust = custById.get(r.customerId || loan?.customerId);
+          return [
+            r.receiptNo || r.id,
+            String(r.date || r.createdAt || '').slice(0, 10),
+            loan?.loanNo || r.loanId || '—',
+            cust?.fullName || '—',
+            cust?.phone || '—',
+            formatLabel(r.receiptType || 'emi'),
+            String(r.paymentMode || 'cash').toUpperCase(),
+            roundMoney(Number(r.principalPaid) || 0),
+            roundMoney(Number(r.interestPaid) || 0),
+            roundMoney((Number(r.penaltyPaid) || 0) + (Number(r.bouncePaid) || 0)),
+            roundMoney(Number(r.amountReceived) || 0),
+            r.collectedByName || r.collectedBy || '—',
+          ];
+        }),
+        numericCols: [7, 8, 9, 10],
+        cards: [
+          { label: 'Loans Collected', value: `${uniqueLoans} loan(s)`, theme: 'bg-blue-50 border-blue-200 text-blue-900' },
+          { label: `Total Collected (${filtered.length} receipts)`, value: formatINRExact(totalAmt), theme: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+          { label: 'Cash Collected', value: formatINRExact(cashTotal), theme: 'bg-teal-50 border-teal-200 text-teal-900' },
+          { label: 'UPI / Bank Collected', value: formatINRExact(upiBankTotal), theme: 'bg-indigo-50 border-indigo-200 text-indigo-900' },
+        ],
+        vehicleConditionBreakdown,
+      };
+    }
 
     if (activeView === 'reports-active') {
       const list = loansMatchingCondition.filter((l) => ['active', 'overdue'].includes(l.status) && inRange(l.disbursementDate));
@@ -341,7 +473,7 @@ export default function ReportsViews({ activeView, data }) {
       numericCols: [5, 6, 7],
       vehicleConditionBreakdown,
     };
-  }, [activeView, data, dateFrom, dateTo, conditionFilter]);
+  }, [activeView, data, dateFrom, dateTo, conditionFilter, paymentStatusFilter, modeFilter]);
 
   return (
     <div className="space-y-5">
@@ -368,7 +500,7 @@ export default function ReportsViews({ activeView, data }) {
       />
 
       {tableData.cards && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${tableData.cards.length === 4 ? 'lg:grid-cols-4' : ''} gap-4`}>
           {tableData.cards.map((card) => (
             <div key={card.label} className={`p-5 rounded-2xl border ${card.theme}`}>
               <div className="text-xs font-semibold opacity-80">{card.label}</div>
@@ -406,6 +538,76 @@ export default function ReportsViews({ activeView, data }) {
                   <option value="USED">Used Vehicle</option>
                 </select>
               </Field>
+            )}
+            {activeView === 'reports-today-collections' && (
+              <>
+                <Field label="Payment Mode">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'cash', label: 'Cash' },
+                      { id: 'online', label: 'UPI / Bank' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setModeFilter(opt.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                          modeFilter === opt.id
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <button
+                  type="button"
+                  onClick={() => { setDateFrom(todayIso); setDateTo(todayIso); }}
+                  className={secondaryBtnCls}
+                >
+                  Today
+                </button>
+              </>
+            )}
+            {activeView === 'reports-demand-collection' && (
+              <>
+                <Field label="Payment Status">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'paid', label: 'Paid' },
+                      { id: 'unpaid', label: 'Non-Paid' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPaymentStatusFilter(opt.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                          paymentStatusFilter === opt.id
+                            ? opt.id === 'paid'
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : opt.id === 'unpaid'
+                                ? 'bg-rose-600 text-white shadow-sm'
+                                : 'bg-blue-600 text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <button
+                  type="button"
+                  onClick={() => { setDateFrom(todayIso); setDateTo(todayIso); }}
+                  className={secondaryBtnCls}
+                >
+                  Today
+                </button>
+              </>
             )}
           </div>
           <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-right">

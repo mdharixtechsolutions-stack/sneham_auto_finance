@@ -457,13 +457,13 @@ export default function CollectPaymentModal({
             </div>
             <div className="bg-white p-2.5 rounded-xl border border-sky-200">
               {data?.company?.paymentQrImage ? (
-                <img src={data.company.paymentQrImage} alt="UPI QR Code" className="w-[122px] h-[122px] object-contain rounded-lg" />
+                <img loading="lazy" decoding="async" src={data.company.paymentQrImage} alt="UPI QR Code" className="w-[122px] h-[122px] object-contain rounded-lg" />
               ) : (
                 <QRCodeSVG value={upiUri} size={118} fgColor="#0F172A" bgColor="#FFFFFF" />
               )}
             </div>
             <div className="text-sm font-extrabold font-mono text-sky-950 mt-2">{formatINRExact(qrAmount > 0 ? qrAmount : 0)}</div>
-            <div className="text-[10.5px] font-mono text-sky-700 mt-0.5 truncate max-w-full">{data?.company?.upiId || '360auto@upi'}</div>
+            <div className="text-[10.5px] font-mono text-sky-700 mt-0.5 truncate max-w-full">{data?.company?.upiId || 'snehamautofinance@upi'}</div>
             <div className="text-[10px] text-slate-500 mt-1">
               {data?.company?.paymentQrImage ? 'Uploaded Company QR Code' : 'Dynamic UPI QR Code'}
             </div>

@@ -11,7 +11,7 @@ export default function InstallWebAppPrompt() {
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js')
         .catch((error) => {
-          console.error('360Auto service worker registration failed:', error);
+          console.error('SNEHAM AUTO FINANCE service worker registration failed:', error);
         });
     }
   }, []);
@@ -25,7 +25,7 @@ export default function InstallWebAppPrompt() {
     try {
       const choice = await install();
       if (choice.outcome !== 'accepted') {
-        setInstallError('You can install 360Auto later from your browser menu.');
+        setInstallError('You can install SNEHAM AUTO FINANCE later from your browser menu.');
       }
     } catch (error) {
       setInstallError(error.message || 'The install prompt could not be opened.');
@@ -48,9 +48,9 @@ export default function InstallWebAppPrompt() {
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold text-slate-900">Install Web App</div>
           {canInstall ? (
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">Add 360Auto to your device for quick, app-like access.</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">Add SNEHAM AUTO FINANCE to your device for quick, app-like access.</p>
           ) : (
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">Tap Share, then choose Add to Home Screen to install 360Auto.</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">Tap Share, then choose Add to Home Screen to install SNEHAM AUTO FINANCE.</p>
           )}
           {installError && <p className="mt-2 text-xs font-medium text-rose-700">{installError}</p>}
           {canInstall && (
