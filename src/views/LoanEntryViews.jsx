@@ -241,6 +241,10 @@ export default function LoanEntryViews({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingLoan, setEditingLoan] = useState(null);
   const [form, setForm] = useState(() => emptyForm(loanType, data));
+  const [reservedCustomerId, setReservedCustomerId] = useState('');
+  const [reservingCustomerId, setReservingCustomerId] = useState(false);
+  const [reservedLoanNo, setReservedLoanNo] = useState('');
+  const [reservingLoanNo, setReservingLoanNo] = useState(false);
   const [custLookup, setCustLookup] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [emiDrafts, setEmiDrafts] = useState({});
@@ -270,19 +274,38 @@ export default function LoanEntryViews({
   const branchCode = (id) => data.branches?.find((b) => b.id === id)?.code || id || '—';
   const custObj = (id) => data.customers.find((c) => c.id === id);
 
+  const reserveLoanNumber = async () => {
+    setReservingLoanNo(true);
+    setReservedLoanNo('');
+    try {
+      const reservation = await api.post('/loans/ids', { loanType, includeLoan: true });
+      setReservedLoanNo(reservation.loanNo || '');
+    } catch (err) {
+      if (err.status === 401) onRequireAuth();
+      else if (err.status !== 404) onToast(err.message, 'error');
+    } finally {
+      setReservingLoanNo(false);
+    }
+  };
+
   const openCreateLoan = (asOldLoan = false) => {
     setEditingLoan(null);
+    setReservedCustomerId('');
+    setReservedLoanNo('');
     setCustLookup('');
     setFieldErrors({});
     setEmiDrafts({});
     setForm({ ...emptyForm(loanType, data), isOldLoan: asOldLoan === true });
     setModalOpen(true);
+    reserveLoanNumber();
   };
 
   useEffect(() => {
     if (!prefillLoan || isSeizing) return;
     if (prefillLoan.loanType && prefillLoan.loanType !== loanType) return;
     setEditingLoan(null);
+    setReservedCustomerId('');
+    setReservedLoanNo('');
     setCustLookup('');
     setForm({
       ...emptyForm(loanType, data),
@@ -300,11 +323,14 @@ export default function LoanEntryViews({
       },
     });
     setModalOpen(true);
+    reserveLoanNumber();
     onClearPrefill?.();
   }, [prefillLoan, isSeizing, loanType, data, onClearPrefill]);
 
   const openEditLoan = (l) => {
     setEditingLoan(l);
+    setReservedCustomerId('');
+    setReservedLoanNo('');
     setForm({
       ...emptyForm(l.loanType, data),
       ...l,
@@ -406,6 +432,8 @@ export default function LoanEntryViews({
       const payload = {
         ...form,
         customerId: form.customerMode === 'existing' ? linkedCustomer.id : form.customerId,
+        reservedCustomerId: form.customerMode === 'new' ? reservedCustomerId : '',
+        reservedLoanNo: editingLoan ? '' : reservedLoanNo,
         disbursementMode: form.disbursementMode || 'bank',
         disbursedCashAmount: form.disbursementMode === 'split' ? splitCheck.cash : (form.disbursementMode === 'cash' ? disbursementAmount : 0),
         disbursedBankAmount: form.disbursementMode === 'split' ? splitCheck.bank : (form.disbursementMode === 'bank' ? disbursementAmount : 0),
@@ -1544,7 +1572,32 @@ export default function LoanEntryViews({
                     <button
                       key={val}
                       type="button"
-                      onClick={() => setForm({ ...form, customerMode: val })}
+                      disabled={reservingCustomerId}
+                      onClick={async () => {
+                        if (val === 'new' && form.customerMode !== 'new') {
+                          setReservingCustomerId(true);
+                          try {
+                            const reservation = await api.post('/loans/ids', { loanType, includeLoan: false, includeCustomer: true });
+                            setReservedCustomerId(reservation.customerId);
+                            setForm((current) => ({ ...current, customerMode: val }));
+                          } catch (err) {
+                            if (err.status === 401) {
+                              onRequireAuth();
+                            } else if (err.status === 404) {
+                              // Older live backends can still create the ID during loan save.
+                              setReservedCustomerId('');
+                              setForm((current) => ({ ...current, customerMode: val }));
+                            } else {
+                              onToast(err.message, 'error');
+                            }
+                          } finally {
+                            setReservingCustomerId(false);
+                          }
+                        } else {
+                          setForm((current) => ({ ...current, customerMode: val }));
+                          if (val === 'existing') setReservedCustomerId('');
+                        }
+                      }}
                       className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
                         form.customerMode === val ? 'bg-blue-600 text-white' : 'text-slate-600'
                       }`}
@@ -1570,7 +1623,8 @@ export default function LoanEntryViews({
                   </Field>
                   {data.customers.find((customer) => customer.id === form.customerId) && (
                     <div className="md:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                      Selected customer: <strong>{data.customers.find((customer) => customer.id === form.customerId).fullName}</strong>
+                      Customer ID: <strong className="font-mono">{data.customers.find((customer) => customer.id === form.customerId).id}</strong>
+                      {' · '}Customer: <strong>{data.customers.find((customer) => customer.id === form.customerId).fullName}</strong>
                       {' · '}{data.customers.find((customer) => customer.id === form.customerId).phone}
                       {' · '}{[
                         data.customers.find((customer) => customer.id === form.customerId).state,
@@ -1584,6 +1638,9 @@ export default function LoanEntryViews({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-3 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-blue-900">
+                    Customer ID: <strong className="font-mono">{reservingCustomerId ? 'Generating…' : reservedCustomerId || 'Assigned when loan is saved'}</strong>
+                  </div>
                   <LanguageTextField label="Customer Full Name" value={form.newCustomer.fullName} onChange={(e) => setForm({ ...form, newCustomer: { ...form.newCustomer, fullName: e.target.value } })} required />
                   <Field label="Mobile Number" required error={fieldErrors.phone}>
                     <input className={inputCls} inputMode="numeric" maxLength={10} value={form.newCustomer.phone} onChange={(e) => setForm({ ...form, newCustomer: { ...form.newCustomer, phone: normalizeIndianMobile(e.target.value) } })} required />
@@ -1702,6 +1759,11 @@ export default function LoanEntryViews({
             <div className="text-xs font-bold text-slate-800 border-b border-slate-100 pb-1">
               3. {isMortgage ? 'Mortgage Property & Loan Terms' : 'Vehicle & Loan Terms'}
             </div>
+            {!editingLoan && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                Loan ID: <strong className="font-mono text-blue-800">{reservingLoanNo ? 'Generating…' : reservedLoanNo || 'Assigned when loan is saved'}</strong>
+              </div>
+            )}
             {!isMortgage ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

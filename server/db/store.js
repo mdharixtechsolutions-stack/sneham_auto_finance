@@ -748,10 +748,24 @@ export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, n
   const bookType = scope?.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const amt = roundMoney(amount);
   if (amt <= 0) return null;
-  const seq = db.vouchers.length + 101;
+  const year = new Date().getFullYear();
+  const voucherPrefix = `JV/${year}/`;
+  const scopedVoucherNumbers = new Set((db.vouchers || [])
+    .filter((existing) => String(existing.branchId || 'BR-1') === activeBranchId
+      && (existing.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === bookType)
+    .map((existing) => String(existing.voucherNo || '')));
+  let seq = Math.max(100, ...(Array.from(scopedVoucherNumbers)
+    .map((voucherNo) => {
+      if (!voucherNo.startsWith(voucherPrefix)) return 100;
+      const suffix = voucherNo.slice(voucherPrefix.length);
+      return /^\d+$/.test(suffix) ? Number(suffix) : 100;
+    })));
+  do {
+    seq += 1;
+  } while (scopedVoucherNumbers.has(`${voucherPrefix}${seq}`));
   const voucher = {
     id: `JV-${Date.now()}-${seq}`,
-    voucherNo: `JV/2026/${seq}`,
+    voucherNo: `${voucherPrefix}${seq}`,
     branchId: activeBranchId,
     bookType,
     date: new Date().toISOString().slice(0, 10),
@@ -846,4 +860,26 @@ export function nextId(prefix) {
   const current = Number(db.meta.nextSeq);
   db.meta.nextSeq = (Number.isFinite(current) && current >= 1000 ? current : 4001) + 1;
   return `${prefix}-${db.meta.nextSeq}`;
+}
+
+export function nextCustomerId() {
+  const db = getDb();
+  const highestExisting = (db.customers || []).reduce((highest, customer) => {
+    const match = String(customer.id || '').match(/^CUST-(\d+)$/);
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  const storedNext = Number(db.meta.nextCustomerSeq);
+  const next = Math.max(highestExisting + 1, Number.isInteger(storedNext) ? storedNext : 1, 1);
+  db.meta.nextCustomerSeq = next + 1;
+  return `CUST-${next}`;
+}
+
+export function generateUniqueLoanNumber(loanType) {
+  const db = getDb();
+  const key = loanType === 'mortgage' ? 'mortgage_loan' : 'vehicle_loan';
+  let loanNo;
+  do {
+    loanNo = generateDocNumber(key);
+  } while ((db.loans || []).some((loan) => loan.loanNo === loanNo));
+  return loanNo;
 }

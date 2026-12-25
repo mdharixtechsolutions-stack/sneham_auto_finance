@@ -5,8 +5,6 @@ import {
   IndianRupee,
   AlertTriangle,
   ShieldAlert,
-  Banknote,
-  Landmark,
   FilePlus2,
   Home,
   ReceiptIndianRupee,
@@ -38,7 +36,6 @@ import closedLoansImage from '../assets/dash/closed_loans.webp';
 import principalBalanceImage from '../assets/dash/principles.webp';
 import seizedVehiclesImage from '../assets/dash/seized_vechiles.webp';
 import cashInHandImage from '../assets/dash/Cash_in_hand.webp';
-import bankBalanceImage from '../assets/dash/Bank_balance.webp';
 import todayLoansImage from '../assets/dash/Today_loans.webp';
 import activeClosedFdsImage from '../assets/dash/Active_closed_fds.webp';
 import todayFollowupImage from '../assets/dash/today followup.webp';
@@ -325,22 +322,13 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
             onClick={() => onNavigate('loan-seizing')}
           />
           <KpiCard
-            label={t('cashInHand')}
-            value={formatINR(s.cashInHand || 0)}
-            subtitle={`Today Cash ${formatINR(s.todayCash || 0)}`}
-            icon={Banknote}
+            label="Cash & Bank Balance"
+            value={formatINR((s.cashInHand || 0) + (s.bankBalance || 0))}
+            subtitle={`Cash ${formatINR(s.cashInHand || 0)} · Bank ${formatINR(s.bankBalance || 0)}`}
+            icon={Wallet}
             illustrationSrc={cashInHandImage}
             theme="teal"
             onClick={() => onNavigate('accounts-cashbook')}
-          />
-          <KpiCard
-            label={t('bankBalance')}
-            value={formatINR(s.bankBalance || 0)}
-            subtitle={`Today UPI/Bank ${formatINR(s.todayUpiBank || 0)}`}
-            icon={Landmark}
-            illustrationSrc={bankBalanceImage}
-            theme="cyan"
-            onClick={() => onNavigate('accounts-bankbook')}
           />
           <KpiCard
             label="Today's Loans"
@@ -359,6 +347,15 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
             illustrationSrc={todayFollowupImage}
             theme="amber"
             onClick={() => onNavigate('pending-map')}
+          />
+          <KpiCard
+            label="Today's Demand"
+            value={formatINR(s.todayDuesAmount || 0)}
+            subtitle={`${s.todayDuesCount ?? 0} loan(s) due today · Remaining to collect`}
+            icon={CalendarClock}
+            illustrationSrc={pendingDuesImage}
+            theme="amber"
+            onClick={() => onNavigate('reports-demand-collection')}
           />
         </div>
       ) : (

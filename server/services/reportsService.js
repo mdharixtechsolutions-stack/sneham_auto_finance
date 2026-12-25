@@ -76,11 +76,17 @@ export function buildSummary(state) {
   const todayLoansCount = todayLoans.length;
   const todayLoansAmount = roundMoney(todayLoans.reduce((s, l) => s + (l.principalAmount || 0), 0));
   const todayFollowupsCount = (db.followups || []).filter((f) => f.ptpDate === today).length;
+  const todayDueRows = activeLoans.flatMap((l) => (l.schedule || [])
+    .filter((r) => r.dueDate === today)
+    .map((r) => ({
+      demand: roundMoney(Number(r.emiAmount) || 0),
+      paid: roundMoney((Number(r.paidPrincipal) || 0) + (Number(r.paidInterest) || 0)),
+      status: String(r.status || '').toLowerCase(),
+    })));
+  const todayUnpaidDues = todayDueRows.filter((r) => r.status !== 'paid' && r.paid < r.demand - 0.01);
+  const todayDuesCount = todayUnpaidDues.length;
   const todayDuesAmount = roundMoney(
-    activeLoans.reduce((s, l) => {
-      const dueRow = (l.schedule || []).find((r) => r.status !== 'paid' && r.dueDate === today);
-      return s + (dueRow ? dueRow.emiAmount : 0);
-    }, 0)
+    todayUnpaidDues.reduce((s, r) => s + Math.max(0, r.demand - r.paid), 0)
   );
   const pendingListCount = overdueLoans.length + keyPendingCount + docPendingCount;
   const pendingApprovalsCount = (db.backdatedApprovals || []).filter((a) => a.status === 'pending').length;
@@ -151,6 +157,7 @@ export function buildSummary(state) {
     todayLoansCount,
     todayLoansAmount,
     todayFollowupsCount,
+    todayDuesCount,
     todayDuesAmount,
     pendingDuesCount: overdueLoans.length,
     pendingDuesAmount,

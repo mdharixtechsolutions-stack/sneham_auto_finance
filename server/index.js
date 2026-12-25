@@ -10,10 +10,12 @@ import {
   checkDatabaseHealth,
   closeMySqlPool,
   generateDocNumber,
+  generateUniqueLoanNumber,
   initializeMySqlStore,
   logAudit,
   logLogin,
   nextId,
+  nextCustomerId,
   getScopedRecordIds,
   serializeDatabaseWrite,
   waitForPendingSave,
@@ -742,7 +744,7 @@ app.post('/api/customers', authenticate, authorize('customer', 'create'), (req, 
   Object.keys(fieldErrors).forEach((key) => { if (!fieldErrors[key]) delete fieldErrors[key]; });
   if (Object.keys(fieldErrors).length) return res.status(400).json({ error: 'Check the customer identity details.', fieldErrors });
   const cust = {
-    id: nextId('CUST'), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+    id: nextCustomerId(), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
     locationId: b.locationId || 'LOC-1', fullName: String(b.fullName).trim(), phone: b.phone,
     createdAt: new Date().toISOString(),
     state: b.state || '', district: b.district || '', city: b.city || 'Chennai',
@@ -1059,6 +1061,22 @@ app.post('/api/loans/import', authenticate, authorize('loans', 'create'), async 
   }
 });
 
+app.post('/api/loans/ids', authenticate, authorize('loans', 'create'), async (req, res) => {
+  const loanType = req.body?.loanType === 'mortgage' ? 'mortgage' : 'vehicle';
+  const includeLoan = req.body?.includeLoan !== false;
+  const includeCustomer = req.body?.includeCustomer === true;
+  const loanNo = includeLoan ? generateUniqueLoanNumber(loanType) : null;
+  const customerId = includeCustomer ? nextCustomerId() : null;
+  await persistState();
+  res.json({ loanNo, customerId });
+});
+
+app.post('/api/loans/customer-id', authenticate, authorize('loans', 'create'), async (req, res) => {
+  const customerId = nextCustomerId();
+  await persistState();
+  res.json({ customerId });
+});
+
 app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) => {
   const db = getState();
   const b = req.body || {};
@@ -1135,8 +1153,13 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
     if (Object.keys(identityErrors).length) {
       return res.status(400).json({ error: 'Check the new customer identity details.', fieldErrors: identityErrors });
     }
+    const reservedCustomerId = String(b.reservedCustomerId || '');
+    const reservedSeq = Number(reservedCustomerId.match(/^CUST-(\d+)$/)?.[1]);
+    const canUseReservedId = Number.isInteger(reservedSeq)
+      && reservedSeq < Number(db.meta?.nextCustomerSeq || 0)
+      && !db.customers.some((customer) => customer.id === reservedCustomerId);
     createdCustomer = {
-      id: nextId('CUST'),
+      id: canUseReservedId ? reservedCustomerId : nextCustomerId(),
       branchId: b.branchId || 'BR-1',
       code: `C-${1001 + db.customers.length}`,
       locationId: b.locationId || 'LOC-1',
@@ -1177,7 +1200,18 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
     }
   }
 
-  const loanNo = generateDocNumber(loanType === 'mortgage' ? 'mortgage_loan' : 'vehicle_loan');
+  const loanPrefixKey = loanType === 'mortgage' ? 'mortgage_loan' : 'vehicle_loan';
+  const loanPrefix = db.settings?.prefixes?.find((item) => item.key === loanPrefixKey);
+  const reservedLoanNo = String(b.reservedLoanNo || '');
+  const reservedLoanBranch = String(b.branchId || 'BR-1');
+  const reservedBookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
+  const canUseReservedLoanNo = reservedLoanNo
+    && loanPrefix
+    && reservedLoanNo.startsWith(`${loanPrefix.prefix}${loanPrefix.separator || '/'}`)
+    && !db.loans.some((existing) => existing.loanNo === reservedLoanNo
+      && String(existing.branchId || 'BR-1') === reservedLoanBranch
+      && (existing.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === reservedBookType);
+  const loanNo = canUseReservedLoanNo ? reservedLoanNo : generateUniqueLoanNumber(loanType);
   const missingDocs = [];
   if (loanType === 'vehicle') {
     if (b.rcStatus === 'pending') missingDocs.push('RC Book');
@@ -1811,7 +1845,7 @@ app.post('/api/fds', authenticate, authorize('loans', 'create'), (req, res) => {
   if (b.customerMode === 'new' && b.newCustomer?.fullName && b.newCustomer?.phone) {
     const nc = b.newCustomer;
     createdCustomer = {
-      id: nextId('CUST'), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
       locationId: b.locationId || 'LOC-1', fullName: nc.fullName, phone: nc.phone,
       city: nc.city || 'Chennai', address: nc.address || '', occupation: nc.occupation || 'Depositor',
       monthlyIncome: Number(nc.monthlyIncome) || 40000, aadhaar: nc.aadhaar || '', pan: nc.pan || '', dl: '',
@@ -3517,7 +3551,7 @@ app.post('/api/import/customers', authenticate, authorize('customer', 'create'),
       continue;
     }
     db.customers.unshift({
-      id: nextId('CUST'), branchId: r.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId: r.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
       locationId: r.locationId || 'LOC-1', fullName: String(r.fullName).trim(), phone: String(r.phone).trim(),
       createdAt: new Date().toISOString(), state: String(r.state || ''), district: String(r.district || ''),
       city: String(r.city || 'Chennai'), place: String(r.place || ''), area: String(r.area || ''),

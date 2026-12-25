@@ -447,9 +447,11 @@ export { getDb } from './store.js';
 export { checkDatabaseHealth, closeMySqlPool, withTransaction };
 export {
   generateDocNumber,
+  generateUniqueLoanNumber,
   logAudit,
   logLogin,
   nextId,
+  nextCustomerId,
   postVoucher,
   reverseVoucher,
 } from './store.js';
