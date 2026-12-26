@@ -72,7 +72,7 @@ function buildUniqueVoucherNo(voucherBranchId) {
   return `JV/${year}/${branchToken}/${Date.now()}-${randomBytes(8).toString('hex')}`;
 }
 
-function appDataRows(db) {
+function appDataRows(db, resolveBranchId) {
   const rows = [];
   for (const collection of appDataCollections) {
     const value = db[collection];
@@ -81,7 +81,7 @@ function appDataRows(db) {
       for (let index = 0; index < value.length; index += 1) {
         const record = value[index];
         const isBusinessRecord = BUSINESS_COLLECTIONS.includes(collection);
-        const branchId = isBusinessRecord || record?.branchId ? record?.branchId || null : null;
+        const branchId = isBusinessRecord || record?.branchId ? resolveBranchId(record) : null;
         const bookType = isBusinessRecord ? (record?.bookType || 'accounted') : 'shared';
         rows.push([collection, String(record?.id || `row-${index}`), branchId, bookType, json(record)]);
       }
@@ -97,7 +97,15 @@ async function writeState(state) {
   const connection = await pool.getConnection();
   const branchIds = new Set((state.branches || []).map((branch) => String(branch.id)));
   const roleSlugs = new Set((state.roles || []).map((role) => String(role.slug)));
-  const branchOf = (record) => (branchIds.has(String(record.branchId)) ? String(record.branchId) : null);
+  // Head Office is the stable default. Do not infer a branch from array order:
+  // BR-2 can be first in imported or partially migrated state.
+  const branchOf = (record) => {
+    const requested = record?.branchId == null ? '' : String(record.branchId).trim();
+    if (requested && branchIds.has(requested)) return requested;
+    if (branchIds.has('BR-1')) return 'BR-1';
+    const headOffice = (state.branches || []).find((branch) => String(branch.code || '').toUpperCase() === 'HO');
+    return headOffice ? String(headOffice.id) : 'BR-1';
+  };
   const recordBook = (record) => record.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const scopeKey = (record, id) => `${String(id)}|${String(record.branchId || '')}|${recordBook(record)}`;
   const customerScopeKeys = new Set((state.customers || []).map((customer) => scopeKey(customer, customer.id)));
@@ -275,30 +283,42 @@ async function writeState(state) {
       );
     }
     const accountIds = new Map();
+    const seenAccountKeys = new Set();
     for (const account of state.ledgers || []) {
       const branchId = branchOf(account);
       const bookType = recordBook(account);
-      accountIds.set(`${branchId}|${bookType}|${account.name}`, String(account.id));
+      const name = String(account.name || '').trim();
+      const key = `${branchId}|${bookType}|${name.toLowerCase()}`;
+      if (!name) continue;
+      if (seenAccountKeys.has(key)) {
+        const canonical = accountIds.get(key);
+        if (canonical) accountIds.set(`${branchId}|${bookType}|${name}`, canonical);
+        continue;
+      }
+      seenAccountKeys.add(key);
+      accountIds.set(key, String(account.id));
+      accountIds.set(`${branchId}|${bookType}|${name}`, String(account.id));
+      accountIds.set(`${branchId}|${bookType}|${name.toLowerCase()}`, String(account.id));
       await connection.execute(
         'INSERT INTO accounts (id, branch_id, book_type, code, name, ledger_group_id, balance, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [String(account.id), branchId, bookType, account.code || null, String(account.name), groupId(account.group), Number(account.balance) || 0, json(account)],
       );
     }
 
-    const seenVoucherNos = new Set();
+    const seenVoucherKeys = new Set();
     for (const voucher of state.vouchers || []) {
       const voucherBranchId = branchOf(voucher);
       const voucherBookType = recordBook(voucher);
       let voucherNo = String(voucher.voucherNo ?? voucher.voucher_no ?? '').trim() || null;
 
-      if (voucherNo) {
-        const scopeVoucherKey = `${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`;
-        if (seenVoucherNos.has(scopeVoucherKey)) {
-          voucherNo = buildUniqueVoucherNo(voucherBranchId);
-          voucher.voucherNo = voucherNo;
-        }
-        seenVoucherNos.add(`${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`);
+      if (!voucherNo) voucherNo = buildUniqueVoucherNo(voucherBranchId);
+      let scopeVoucherKey = `${voucherBranchId}|${voucherBookType}|${voucherNo}`;
+      while (seenVoucherKeys.has(scopeVoucherKey)) {
+        voucherNo = buildUniqueVoucherNo(voucherBranchId);
+        voucher.voucherNo = voucherNo;
+        scopeVoucherKey = `${voucherBranchId}|${voucherBookType}|${voucherNo}`;
       }
+      seenVoucherKeys.add(scopeVoucherKey);
 
       let attempt = 0;
       while (true) {
@@ -307,8 +327,10 @@ async function writeState(state) {
             'INSERT INTO vouchers (id, branch_id, book_type, voucher_no, debit_account_id, credit_account_id, amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [
               String(voucher.id), voucherBranchId, voucherBookType, voucherNo,
-              accountIds.get(`${voucherBranchId}|${voucherBookType}|${voucher.debitLedger}`) || null,
-              accountIds.get(`${voucherBranchId}|${voucherBookType}|${voucher.creditLedger}`) || null,
+              accountIds.get(`${voucherBranchId}|${voucherBookType}|${String(voucher.debitLedger || '').trim()}`)
+                || accountIds.get(`${voucherBranchId}|${voucherBookType}|${String(voucher.debitLedger || '').trim().toLowerCase()}`) || null,
+              accountIds.get(`${voucherBranchId}|${voucherBookType}|${String(voucher.creditLedger || '').trim()}`)
+                || accountIds.get(`${voucherBranchId}|${voucherBookType}|${String(voucher.creditLedger || '').trim().toLowerCase()}`) || null,
               Number(voucher.amount) || 0, json(voucher),
             ],
           );
@@ -328,7 +350,13 @@ async function writeState(state) {
           attempt += 1;
           voucherNo = buildUniqueVoucherNo(voucherBranchId);
           voucher.voucherNo = voucherNo;
-          seenVoucherNos.add(`${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`);
+          scopeVoucherKey = `${voucherBranchId}|${voucherBookType}|${voucherNo}`;
+          while (seenVoucherKeys.has(scopeVoucherKey)) {
+            voucherNo = buildUniqueVoucherNo(voucherBranchId);
+            voucher.voucherNo = voucherNo;
+            scopeVoucherKey = `${voucherBranchId}|${voucherBookType}|${voucherNo}`;
+          }
+          seenVoucherKeys.add(scopeVoucherKey);
         }
       }
     }
@@ -371,7 +399,7 @@ async function writeState(state) {
       );
     }
 
-    for (const [collection, recordId, branchId, bookType, payload] of appDataRows(state)) {
+    for (const [collection, recordId, branchId, bookType, payload] of appDataRows(state, branchOf)) {
       await connection.execute(
         'INSERT INTO app_data (collection_name, record_id, branch_id, book_type, payload) VALUES (?, ?, ?, ?, ?)',
         [collection, recordId, branchId, bookType, payload],

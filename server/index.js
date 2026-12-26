@@ -249,8 +249,8 @@ async function recordAuthEvent(branchScopedUser, branch, statusLabel) {
       );
       if (statusLabel === 'success') {
         await connection.execute(
-          'INSERT INTO audit_logs (id, branch_id, book_type, user_id, action, entity, payload) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [auditId, branchId, 'accounted', branchScopedUser.id, 'LOGIN', auditPayload.entity, JSON.stringify(auditPayload)],
+          'INSERT INTO audit_logs (id, branch_id, book_type, module_key, action, entity, created_at, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [auditId, branchId, 'accounted', auditPayload.moduleKey, 'LOGIN', auditPayload.entity, nowIso, JSON.stringify(auditPayload)],
         );
       }
     });
@@ -522,10 +522,26 @@ app.put('/api/master/branches/:id', authenticate, authorize('master', 'edit'), (
   res.json({ branch });
 });
 
-app.delete('/api/master/branches/:id', authenticate, authorize('master', 'delete'), (req, res) => {
+app.delete('/api/master/branches/:id', authenticate, authorize('master', 'delete'), async (req, res) => {
   const db = getState();
+  const branch = db.branches.find((item) => String(item.id) === String(req.params.id));
+  if (!branch) return res.status(404).json({ error: 'Branch not found.' });
+  if (String(branch.id) === 'BR-1' || String(branch.code || '').toUpperCase() === 'HO') {
+    return res.status(400).json({ error: 'Head Office (BR-1) cannot be deleted.' });
+  }
+  const referenced = [
+    ...(db.users || []), ...(db.customers || []), ...(db.loans || []), ...(db.fixedDeposits || []),
+    ...(db.seizures || []), ...(db.receipts || []), ...(db.ledgers || []), ...(db.vouchers || []),
+    ...(db.attendance || []), ...(db.salarySlips || []), ...(db.auditLogs || []), ...(db.syncQueue || []),
+  ].some((record) => String(record.branchId || '') === String(branch.id));
+  if (referenced) return res.status(409).json({ error: 'This branch still has users or business records. Reassign or archive those records before deleting the branch.' });
   db.branches = db.branches.filter((b) => b.id !== req.params.id);
-  persistState();
+  try { await persistState(); } catch (error) {
+    if (error?.code === 'ER_ROW_IS_REFERENCED_2' || error?.errno === 1451) {
+      return res.status(409).json({ error: 'This branch is still referenced by database records and cannot be deleted.' });
+    }
+    throw error;
+  }
   res.json({ ok: true });
 });
 

@@ -91,10 +91,11 @@ export function authenticate(req, res, next) {
     bookType,
     allowedBranchIds: req.user.allowedBranchIds,
   };
-  if (!requestTargetsInScope(req, db, scope)) {
+  const isBranchAdministrator = ['superadmin', 'admin'].includes(user.roleSlug);
+  if (!isBranchAdministrator && !requestTargetsInScope(req, db, scope)) {
     return res.status(404).json({ error: 'Record not found in the active branch and book.' });
   }
-  applyMutationScope(req, scope);
+  if (!isBranchAdministrator) applyMutationScope(req, scope);
   req.scope = scope;
   return runWithRequestScope(scope, next);
 }

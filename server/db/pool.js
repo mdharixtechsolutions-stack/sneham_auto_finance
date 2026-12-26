@@ -141,7 +141,7 @@ export async function assertDatabaseSchema() {
     salary_slips: ['branch_id', 'book_type'],
     audit_logs: ['branch_id', 'book_type'],
     sync_queue: ['branch_id', 'book_type'],
-    login_history: ['branch_id'],
+    login_history: ['branch_id', 'user_id'],
     app_data: ['branch_id', 'book_type'],
   };
   const [columnRows] = await query(
@@ -151,6 +151,13 @@ export async function assertDatabaseSchema() {
   for (const row of columnRows) {
     if (!columnsByTable.has(row.tableName)) columnsByTable.set(row.tableName, new Set());
     columnsByTable.get(row.tableName).add(row.columnName);
+  }
+  // Older live schemas may predate user_id. Add the nullable column in place;
+  // this preserves all login history rows and lets the normal writer proceed.
+  if (columnsByTable.has('login_history') && !columnsByTable.get('login_history').has('user_id')) {
+    await query('ALTER TABLE login_history ADD COLUMN user_id VARCHAR(191) NULL');
+    await query('CREATE INDEX idx_login_history_user_time ON login_history (user_id, logged_in_at)');
+    columnsByTable.get('login_history').add('user_id');
   }
   const missingColumns = [];
   for (const [table, columns] of Object.entries(requiredColumns)) {
