@@ -1,5 +1,5 @@
 import { signJwt, verifyJwt } from '../lib/cryptoAuth.js';
-import { allowedBranchesForUser, hasUnaccountedPermission } from '../lib/bookScope.js';
+import { allowedBranchesForUser, getDefaultBranchId, hasUnaccountedPermission } from '../lib/bookScope.js';
 import {
   findUserById,
 } from '../repositories/authRepository.js';
@@ -22,6 +22,7 @@ export function resolveLoginBranch(state, branchId, fallbackBranchId, user = nul
     return { branch };
   }
   const branch = activeBranches.find((item) => String(item.id) === String(fallbackBranchId))
+    || activeBranches.find((item) => String(item.id) === getDefaultBranchId({ branches: activeBranches }))
     || activeBranches[0]
     || null;
   return branch ? { branch } : { error: 'No active branch is assigned to this user.' };

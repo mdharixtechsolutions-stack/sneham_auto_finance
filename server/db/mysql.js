@@ -1,7 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { getDb, setDbState } from './store.js';
+import { generateDocNumber, getDb, setDbState } from './store.js';
 import {
   pool,
   assertDatabaseSchema,
@@ -9,7 +7,7 @@ import {
   closeMySqlPool,
   withTransaction,
 } from './pool.js';
-import { BUSINESS_COLLECTIONS, normalizeBusinessState } from '../lib/bookScope.js';
+import { BUSINESS_COLLECTIONS, getDefaultBranchId, normalizeBusinessState } from '../lib/bookScope.js';
 import { getRequestScope } from '../lib/requestScope.js';
 import { normalizeVehicleCondition, normalizeVehicleLoanState } from '../lib/vehicleLoan.js';
 
@@ -72,6 +70,21 @@ function buildUniqueVoucherNo(voucherBranchId) {
   return `JV/${year}/${branchToken}/${Date.now()}-${randomBytes(8).toString('hex')}`;
 }
 
+// Keep the loan number API local to this module so mysql.js does not depend on
+// a deployment's store.js re-export list. generateDocNumber is the established
+// formatter; the loop protects against an existing loan number collision.
+function generateUniqueLoanNumber(prefix = 'LN') {
+  const db = getDb();
+  const key = prefix === 'mortgage' ? 'mortgage_loan'
+    : prefix === 'vehicle' ? 'vehicle_loan'
+      : prefix;
+  let loanNo;
+  do {
+    loanNo = generateDocNumber(key);
+  } while ((db.loans || []).some((loan) => String(loan.loanNo) === String(loanNo)));
+  return loanNo;
+}
+
 function appDataRows(db, resolveBranchId) {
   const rows = [];
   for (const collection of appDataCollections) {
@@ -97,14 +110,12 @@ async function writeState(state) {
   const connection = await pool.getConnection();
   const branchIds = new Set((state.branches || []).map((branch) => String(branch.id)));
   const roleSlugs = new Set((state.roles || []).map((role) => String(role.slug)));
-  // Head Office is the stable default. Do not infer a branch from array order:
-  // BR-2 can be first in imported or partially migrated state.
+  const defaultBranchId = getDefaultBranchId(state);
   const branchOf = (record) => {
     const requested = record?.branchId == null ? '' : String(record.branchId).trim();
     if (requested && branchIds.has(requested)) return requested;
-    if (branchIds.has('BR-1')) return 'BR-1';
-    const headOffice = (state.branches || []).find((branch) => String(branch.code || '').toUpperCase() === 'HO');
-    return headOffice ? String(headOffice.id) : 'BR-1';
+    if (defaultBranchId) return defaultBranchId;
+    throw new Error('No active branch is available for this database write. Create the Udumalpet branch first.');
   };
   const recordBook = (record) => record.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const scopeKey = (record, id) => `${String(id)}|${String(record.branchId || '')}|${recordBook(record)}`;
@@ -441,7 +452,7 @@ async function readState() {
     'SELECT record_id FROM app_data WHERE collection_name = ? AND record_id = ? LIMIT 1',
     ['__meta__', 'initialized'],
   );
-  return markerRows.length ? state : null;
+  return markerRows.length || (state.branches || []).length ? state : null;
 }
 
 export async function initializeMySqlStore() {
@@ -450,27 +461,18 @@ export async function initializeMySqlStore() {
   const storedState = await readState();
   if (storedState) {
     setDbState({ ...getDb(), ...storedState });
-    const scopeChanged = normalizeBusinessState(getDb(), { branchId: 'BR-1', bookType: 'accounted' });
+    const scopeChanged = normalizeBusinessState(getDb(), { branchId: getDefaultBranchId(getDb()), bookType: 'accounted' });
     const vehicleChanged = normalizeVehicleLoanState(getDb());
     if (scopeChanged || vehicleChanged) {
       await writeState(getDb());
     }
     return;
   }
-  const legacyFile = path.resolve(process.cwd(), 'server', 'data', 'db.json');
-  if (fs.existsSync(legacyFile)) {
-    const legacyState = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
-    if (legacyState.schemaVersion !== 7) {
-      throw new Error(`Cannot migrate unsupported legacy database schema from ${legacyFile}.`);
-    }
-    const seedState = getDb();
-    if (!legacyState.mobileAppConfig) legacyState.mobileAppConfig = seedState.mobileAppConfig;
-    if (!Array.isArray(legacyState.appReleases) || legacyState.appReleases.length === 0) {
-      legacyState.appReleases = seedState.appReleases;
-    }
-    setDbState({ ...seedState, ...legacyState });
+  const state = getDb();
+  if (!state.branches?.length) {
+    throw new Error('No branch exists in MySQL. Startup will not create sample branches. Add the Udumalpet branch, then restart.');
   }
-  normalizeBusinessState(getDb(), { branchId: 'BR-1', bookType: 'accounted' });
+  normalizeBusinessState(state, { branchId: getDefaultBranchId(state), bookType: 'accounted' });
   normalizeVehicleLoanState(getDb());
   await writeState(getDb());
 }
@@ -490,7 +492,7 @@ export function saveDb() {
   const scope = getRequestScope();
   return serializeDatabaseWrite(() => {
     const state = getDb();
-    normalizeBusinessState(state, scope || { branchId: 'BR-1', bookType: 'accounted' });
+    normalizeBusinessState(state, scope || { branchId: getDefaultBranchId(state), bookType: 'accounted' });
     normalizeVehicleLoanState(state);
     if (state.meta) state.meta.lastUpdated = new Date().toISOString();
     return writeState(clone(state));
@@ -517,9 +519,9 @@ export async function getScopedRecordIds(branchId, bookType) {
 
 export { getDb } from './store.js';
 export { checkDatabaseHealth, closeMySqlPool, withTransaction };
+export { generateUniqueLoanNumber };
 export {
   generateDocNumber,
-  generateUniqueLoanNumber,
   logAudit,
   logLogin,
   nextId,

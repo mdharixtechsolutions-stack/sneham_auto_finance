@@ -43,7 +43,9 @@ const VEHICLE_CONDITION_REPORTS = new Set([
   'reports-insurance-margin', 'reports-seizing', 'reports-seizing-bata',
 ]);
 
-export default function ReportsViews({ activeView, data }) {
+export default function ReportsViews({ activeView, data, onRefresh }) {
+  const [reportLoading, setReportLoading] = useState(Boolean(onRefresh));
+  const [reportError, setReportError] = useState('');
   const todayIso = new Date().toISOString().slice(0, 10);
   const [dateFrom, setDateFrom] = useState(
     activeView === 'reports-demand-collection' || activeView === 'reports-today-collections' ? todayIso : '2025-01-01',
@@ -56,6 +58,33 @@ export default function ReportsViews({ activeView, data }) {
   const [modeFilter, setModeFilter] = useState('all');
 
   useEffect(() => {
+    if (!onRefresh) return undefined;
+    let mounted = true;
+    let running = false;
+    const refreshReport = async () => {
+      if (running) return;
+      running = true;
+      if (mounted) setReportLoading(true);
+      try {
+        const latest = await onRefresh({ allowCache: false });
+        if (!latest) throw new Error('The report data request was cancelled. Try refreshing again.');
+        if (mounted) setReportError('');
+      } catch (error) {
+        if (mounted) setReportError(error?.message || 'Unable to load report data from the server.');
+      } finally {
+        running = false;
+        if (mounted) setReportLoading(false);
+      }
+    };
+    refreshReport();
+    const timer = window.setInterval(refreshReport, 30000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, [activeView, onRefresh]);
+
+  useEffect(() => {
     if (activeView === 'reports-demand-collection' || activeView === 'reports-today-collections') {
       setDateFrom(todayIso);
       setDateTo(todayIso);
@@ -65,6 +94,36 @@ export default function ReportsViews({ activeView, data }) {
   }, [activeView, todayIso]);
 
   const meta = REPORT_META[activeView] || REPORT_META['reports-active'];
+
+  if (reportLoading && !data) {
+    return <SectionCard><div className="py-12 text-center text-sm font-semibold text-slate-600">Loading report data from MySQL…</div></SectionCard>;
+  }
+  if (reportError) {
+    return (
+      <SectionCard>
+        <div className="py-8 text-center">
+          <div className="font-bold text-rose-700">Could not load {meta.title}</div>
+          <div className="mt-2 text-sm text-slate-600">{reportError}</div>
+          <button
+            type="button"
+            onClick={async () => {
+              setReportLoading(true);
+              setReportError('');
+              try {
+                const latest = await onRefresh?.({ allowCache: false });
+                if (!latest) throw new Error('The report data request was cancelled. Try again.');
+              } catch (error) {
+                setReportError(error?.message || 'Unable to load report data from the server.');
+              } finally {
+                setReportLoading(false);
+              }
+            }}
+            className={`${primaryBtnCls} mt-4`}
+          >Retry</button>
+        </div>
+      </SectionCard>
+    );
+  }
 
   const inRange = (d) => {
     if (!d) return true;
@@ -162,7 +221,7 @@ export default function ReportsViews({ activeView, data }) {
     if (activeView === 'reports-today-collections') {
       const custById = new Map((data.customers || []).map((c) => [c.id, c]));
       const loanById = new Map((data.loans || []).map((l) => [l.id, l]));
-      const inDateReceipts = receiptsMatchingCondition.filter((r) => inRange(r.date || r.createdAt));
+      const inDateReceipts = receiptsMatchingCondition.filter((r) => inRange(r.receiptDate || r.date || r.createdAt));
       const cashTotal = roundMoney(inDateReceipts.filter((r) => String(r.paymentMode || '').toLowerCase() === 'cash').reduce((s, r) => s + (Number(r.amountReceived) || 0), 0));
       const upiBankTotal = roundMoney(inDateReceipts.filter((r) => String(r.paymentMode || '').toLowerCase() !== 'cash').reduce((s, r) => s + (Number(r.amountReceived) || 0), 0));
       const filtered = inDateReceipts.filter((r) => {
@@ -182,15 +241,15 @@ export default function ReportsViews({ activeView, data }) {
           const cust = custById.get(r.customerId || loan?.customerId);
           return [
             r.receiptNo || r.id,
-            String(r.date || r.createdAt || '').slice(0, 10),
+            String(r.receiptDate || r.date || r.createdAt || '').slice(0, 10),
             loan?.loanNo || r.loanId || '—',
             cust?.fullName || '—',
             cust?.phone || '—',
             formatLabel(r.receiptType || 'emi'),
             String(r.paymentMode || 'cash').toUpperCase(),
-            roundMoney(Number(r.principalPaid) || 0),
-            roundMoney(Number(r.interestPaid) || 0),
-            roundMoney((Number(r.penaltyPaid) || 0) + (Number(r.bouncePaid) || 0)),
+            roundMoney(Number(r.principalSplit ?? r.principalPaid) || 0),
+            roundMoney(Number(r.interestSplit ?? r.interestPaid) || 0),
+            roundMoney((Number(r.penaltySplit ?? r.penaltyPaid) || 0) + (Number(r.bounceSplit ?? r.bouncePaid) || 0)),
             roundMoney(Number(r.amountReceived) || 0),
             r.collectedByName || r.collectedBy || '—',
           ];
@@ -232,7 +291,7 @@ export default function ReportsViews({ activeView, data }) {
     }
 
     if (activeView === 'reports-agent') {
-      const rows = data.agents.map((a) => {
+      const rows = (data.agents || []).map((a) => {
         const assignedLoans = loansMatchingCondition.filter((l) => l.agentId === a.id && inRange(l.disbursementDate));
         const disbursed = assignedLoans.reduce((s, l) => s + l.principalAmount, 0);
         const estComm = Math.round((disbursed * a.commissionPct) / 100);
@@ -250,7 +309,7 @@ export default function ReportsViews({ activeView, data }) {
     }
 
     if (activeView === 'reports-dealer') {
-      const rows = data.dealers.map((d) => {
+      const rows = (data.dealers || []).map((d) => {
         const cases = loansMatchingCondition.filter((l) => l.dealerId === d.id && inRange(l.disbursementDate));
         const volume = cases.reduce((s, l) => s + l.principalAmount, 0);
         const pending = conditionFilter === 'all'
@@ -498,6 +557,7 @@ export default function ReportsViews({ activeView, data }) {
           </>
         }
       />
+      {reportLoading && <div className="text-xs font-medium text-blue-700" role="status">Refreshing live report data…</div>}
 
       {tableData.cards && (
         <div className={`grid grid-cols-1 sm:grid-cols-2 ${tableData.cards.length === 4 ? 'lg:grid-cols-4' : ''} gap-4`}>

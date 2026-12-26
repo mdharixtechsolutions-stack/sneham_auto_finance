@@ -11,6 +11,18 @@ export const BRANCH_COLLECTIONS = [...BUSINESS_COLLECTIONS, 'users', 'loginHisto
 const BUSINESS_COLLECTION_SET = new Set(BUSINESS_COLLECTIONS);
 const LEDGER_TYPES = ['accounted', 'unaccounted'];
 
+export function getDefaultBranchId(state, preferredBranchId = null) {
+  const branches = Array.isArray(state?.branches) ? state.branches : [];
+  const preferred = branches.find((branch) => String(branch.id) === String(preferredBranchId || ''));
+  const udumalpet = branches.find((branch) => String(branch.name || '').trim().toLowerCase() === 'udumalpet');
+  const activeBranches = branches.filter((branch) => String(branch.status || 'active').toLowerCase() === 'active');
+  return String((preferred && preferred.status !== 'inactive' ? preferred : null)?.id
+    || udumalpet?.id
+    || activeBranches[0]?.id
+    || branches[0]?.id
+    || '');
+}
+
 function ledgerImpact(ledger, amount, isDebit) {
   const normalDebit = ['Asset', 'Expense'].includes(ledger.group);
   return isDebit === normalDebit ? amount : -amount;
@@ -119,7 +131,11 @@ export function hasUnaccountedPermission(user) {
 export function allowedBranchesForUser(state, user) {
   const activeBranches = (state.branches || []).filter(
     (branch) => String(branch.status || 'active').toLowerCase() === 'active',
-  );
+  ).sort((left, right) => {
+    const leftIsDefault = String(left.name || '').trim().toLowerCase() === 'udumalpet' ? 0 : 1;
+    const rightIsDefault = String(right.name || '').trim().toLowerCase() === 'udumalpet' ? 0 : 1;
+    return leftIsDefault - rightIsDefault;
+  });
   if (['superadmin', 'admin'].includes(user?.roleSlug)) return activeBranches;
 
   const allowedIds = new Set(
@@ -131,7 +147,8 @@ export function allowedBranchesForUser(state, user) {
 }
 
 export function normalizeBusinessState(state, defaultScope = {}) {
-  const fallbackBranchId = String(defaultScope.branchId || state.branches?.[0]?.id || 'BR-1');
+  const fallbackBranchId = getDefaultBranchId(state, defaultScope.branchId);
+  if (!fallbackBranchId) throw new Error('No branch exists in MySQL. Add the Udumalpet branch before saving branch-scoped data.');
   const fallbackBookType = defaultScope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const loansById = new Map((state.loans || []).map((loan) => [String(loan.id), loan]));
   const customersById = new Map((state.customers || []).map((customer) => [String(customer.id), customer]));
@@ -148,7 +165,7 @@ export function normalizeBusinessState(state, defaultScope = {}) {
         changed = true;
       }
 
-      if (!record.branchId) {
+      if (!record.branchId || !(state.branches || []).some((branch) => String(branch.id) === String(record.branchId))) {
         const linkedLoan = record.loanId ? loansById.get(String(record.loanId)) : null;
         const linkedCustomer = record.customerId ? customersById.get(String(record.customerId)) : null;
         record.branchId = linkedLoan?.branchId || linkedCustomer?.branchId || fallbackBranchId;
@@ -157,7 +174,7 @@ export function normalizeBusinessState(state, defaultScope = {}) {
     }
   }
   for (const record of [...(state.users || []), ...(state.loginHistory || [])]) {
-    if (record.branchId) continue;
+    if (record.branchId && (state.branches || []).some((branch) => String(branch.id) === String(record.branchId))) continue;
     const user = record.userId ? (state.users || []).find((item) => String(item.id) === String(record.userId)) : null;
     record.branchId = user?.branchId || fallbackBranchId;
     changed = true;

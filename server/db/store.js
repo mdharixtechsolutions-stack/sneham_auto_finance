@@ -1,5 +1,6 @@
 import { calculateLoanSchedule, roundMoney } from '../lib/financeEngine.js';
 import { getRequestScope } from '../lib/requestScope.js';
+import { getDefaultBranchId } from '../lib/bookScope.js';
 import { randomBytes } from 'node:crypto';
 
 const FULL_PERMS = { view: true, create: true, edit: true, delete: true, approve: true };
@@ -746,7 +747,7 @@ export function generateDocNumber(key) {
 export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, narration, createdBy, branchId }) {
   const db = getDb();
   const scope = getRequestScope();
-  const activeBranchId = String(branchId || scope?.branchId || 'BR-1');
+  const activeBranchId = String(branchId || scope?.branchId || getDefaultBranchId(db));
   const bookType = scope?.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const amt = roundMoney(amount);
   if (amt <= 0) return null;
@@ -754,7 +755,7 @@ export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, n
   const branchToken = activeBranchId.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'BR';
   const voucherPrefix = `JV/${year}/${branchToken}/`;
   const scopedVoucherNumbers = new Set((db.vouchers || [])
-    .filter((existing) => String(existing.branchId || 'BR-1') === activeBranchId
+    .filter((existing) => String(existing.branchId || activeBranchId) === activeBranchId
       && (existing.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === bookType)
     .map((existing) => String(existing.voucherNo || '')));
   let voucherNo;
@@ -795,7 +796,7 @@ export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, n
 export function reverseVoucher(voucher) {
   if (!voucher) return;
   const db = getDb();
-  const branchId = String(voucher.branchId || 'BR-1');
+  const branchId = String(voucher.branchId || getDefaultBranchId(db));
   const bookType = voucher.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const amt = roundMoney(Number(voucher.amount) || 0);
   if (amt <= 0) return;
@@ -820,7 +821,7 @@ export function logAudit(user, { moduleKey, action, entity, details, source = 'w
   db.auditLogs.unshift({
     id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
-    branchId: scope?.branchId || user?.activeBranchId || user?.branchId || 'BR-1',
+    branchId: scope?.branchId || user?.activeBranchId || user?.branchId || getDefaultBranchId(db),
     bookType: scope?.bookType || 'accounted',
     userName: user?.fullName || 'System',
     roleSlug: user?.roleSlug || 'system',
@@ -842,7 +843,7 @@ export function logLogin(user, method, source = 'Web Desktop', status = 'success
   db.loginHistory.unshift({
     id: `LGN-${Date.now()}`,
     userId: user?.id || 'UNKNOWN',
-    branchId: scope?.branchId || user?.activeBranchId || user?.branchId || 'BR-1',
+    branchId: scope?.branchId || user?.activeBranchId || user?.branchId || getDefaultBranchId(db),
     userName: user?.fullName || 'Unknown',
     roleSlug: user?.roleSlug || 'unknown',
     method,

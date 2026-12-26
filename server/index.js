@@ -57,6 +57,7 @@ import {
 import {
   allowedBranchesForUser,
   BUSINESS_COLLECTIONS,
+  getDefaultBranchId,
   filterApiPayload,
   filterStateForScope,
   normalizeBusinessState,
@@ -215,7 +216,7 @@ async function recordAuthEvent(branchScopedUser, branch, statusLabel) {
   const loggedAt = nowIso.replace('T', ' ').slice(0, 19);
   const loginId = `LGN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const auditId = `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-  const branchId = branch?.id || branchScopedUser.branchId || 'BR-1';
+  const branchId = branch?.id || branchScopedUser.branchId || getDefaultBranchId(getState());
   const branchCode = branch?.code || '';
   const loginPayload = {
     id: loginId,
@@ -493,7 +494,28 @@ app.get('/api/state', authenticate, async (req, res) => {
 // ---------------------------------------------------------------------------
 // MASTER MODULE (Branches, Locations, Vehicle, Agent, Dealer)
 // ---------------------------------------------------------------------------
-app.post('/api/master/branches', authenticate, authorize('master', 'create'), (req, res) => {
+async function persistCrudState(res) {
+  try {
+    await persistState();
+    return true;
+  } catch (error) {
+    const code = error?.code;
+    const errno = Number(error?.errno);
+    if (code === 'ER_BAD_NULL_ERROR' || errno === 1048) {
+      res.status(400).json({ error: 'A valid branch is required for this record.' });
+    } else if (code === 'ER_DUP_ENTRY' || errno === 1062) {
+      res.status(409).json({ error: 'A record with the same branch, book, or name already exists.' });
+    } else if (code === 'ER_ROW_IS_REFERENCED_2' || errno === 1451 || code === 'ER_NO_REFERENCED_ROW_2' || errno === 1452) {
+      res.status(409).json({ error: 'This change conflicts with records that still reference this item.' });
+    } else {
+      console.error('CRUD persistence failed:', error?.message || error);
+      res.status(500).json({ error: 'Unable to save this change to the database. Please retry.' });
+    }
+    return false;
+  }
+}
+
+app.post('/api/master/branches', authenticate, authorize('master', 'create'), async (req, res) => {
   const db = getState();
   const { name, address, phone, status = 'active' } = req.body || {};
   if (!String(name || '').trim()) return res.status(400).json({ error: 'Branch name is required.' });
@@ -501,11 +523,11 @@ app.post('/api/master/branches', authenticate, authorize('master', 'create'), (r
   const branch = { id: nextId('BR'), name: String(name).trim(), code, address: address || '', phone: phone || '', status };
   db.branches.push(branch);
   logAudit(req.user, { moduleKey: 'master', action: 'CREATE', entity: branch.code, details: `Added branch ${name}` });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ branch });
 });
 
-app.put('/api/master/branches/:id', authenticate, authorize('master', 'edit'), (req, res) => {
+app.put('/api/master/branches/:id', authenticate, authorize('master', 'edit'), async (req, res) => {
   const db = getState();
   const branch = db.branches.find((b) => b.id === req.params.id);
   if (!branch) return res.status(404).json({ error: 'Branch not found.' });
@@ -518,7 +540,7 @@ app.put('/api/master/branches/:id', authenticate, authorize('master', 'edit'), (
     phone: req.body.phone ?? branch.phone,
     status: req.body.status ?? branch.status,
   });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ branch });
 });
 
@@ -526,39 +548,32 @@ app.delete('/api/master/branches/:id', authenticate, authorize('master', 'delete
   const db = getState();
   const branch = db.branches.find((item) => String(item.id) === String(req.params.id));
   if (!branch) return res.status(404).json({ error: 'Branch not found.' });
-  if (String(branch.id) === 'BR-1' || String(branch.code || '').toUpperCase() === 'HO') {
-    return res.status(400).json({ error: 'Head Office (BR-1) cannot be deleted.' });
+  const activeBranchCount = db.branches.filter((item) => String(item.status || 'active').toLowerCase() === 'active').length;
+  if (activeBranchCount <= 1 && String(branch.status || 'active').toLowerCase() === 'active') {
+    return res.status(400).json({ error: 'The only active branch cannot be deleted. Keep Udumalpet active.' });
   }
-  const referenced = [
-    ...(db.users || []), ...(db.customers || []), ...(db.loans || []), ...(db.fixedDeposits || []),
-    ...(db.seizures || []), ...(db.receipts || []), ...(db.ledgers || []), ...(db.vouchers || []),
-    ...(db.attendance || []), ...(db.salarySlips || []), ...(db.auditLogs || []), ...(db.syncQueue || []),
-  ].some((record) => String(record.branchId || '') === String(branch.id));
+  const referenced = [...(db.users || []), ...(db.loginHistory || []), ...BUSINESS_COLLECTIONS.flatMap((key) => db[key] || [])]
+    .some((record) => String(record.branchId || '') === String(branch.id));
   if (referenced) return res.status(409).json({ error: 'This branch still has users or business records. Reassign or archive those records before deleting the branch.' });
   db.branches = db.branches.filter((b) => b.id !== req.params.id);
-  try { await persistState(); } catch (error) {
-    if (error?.code === 'ER_ROW_IS_REFERENCED_2' || error?.errno === 1451) {
-      return res.status(409).json({ error: 'This branch is still referenced by database records and cannot be deleted.' });
-    }
-    throw error;
-  }
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
-app.post('/api/master/locations', authenticate, authorize('master', 'create'), (req, res) => {
+app.post('/api/master/locations', authenticate, authorize('master', 'create'), async (req, res) => {
   const db = getState();
-  const { branchId = 'BR-1', state, district, city, taluk, place, area = '', status = 'active' } = req.body || {};
+  const { branchId = getDefaultBranchId(getState()), state, district, city, taluk, place, area = '', status = 'active' } = req.body || {};
   if (!state || !district || !city || !taluk || !place) {
     return res.status(400).json({ error: 'State, District, City, Taluk, and Place are required.' });
   }
   const loc = { id: nextId('LOC'), branchId, state, district, city, taluk, place, area, pincode: '', status };
   db.locations.push(loc);
   logAudit(req.user, { moduleKey: 'master', action: 'CREATE', entity: place, details: `Added location ${state} -> ${district} -> ${city} -> ${taluk} -> ${place}` });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ location: loc });
 });
 
-app.put('/api/master/locations/:id', authenticate, authorize('master', 'edit'), (req, res) => {
+app.put('/api/master/locations/:id', authenticate, authorize('master', 'edit'), async (req, res) => {
   const db = getState();
   const loc = db.locations.find((l) => l.id === req.params.id);
   if (!loc) return res.status(404).json({ error: 'Location not found.' });
@@ -574,29 +589,29 @@ app.put('/api/master/locations/:id', authenticate, authorize('master', 'edit'), 
     status: req.body.status ?? loc.status,
   });
   delete loc.targetDaily;
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ location: loc });
 });
 
-app.delete('/api/master/locations/:id', authenticate, authorize('master', 'delete'), (req, res) => {
+app.delete('/api/master/locations/:id', authenticate, authorize('master', 'delete'), async (req, res) => {
   const db = getState();
   db.locations = db.locations.filter((l) => l.id !== req.params.id);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
-app.post('/api/master/vehicles', authenticate, authorize('master', 'create'), (req, res) => {
+app.post('/api/master/vehicles', authenticate, authorize('master', 'create'), async (req, res) => {
   const db = getState();
   const { type, brand, model, variant } = req.body || {};
   if (!brand || !model) return res.status(400).json({ error: 'Brand and model are required.' });
   const item = { id: nextId('VC'), type: type || '2W', brand, model, variant: variant || 'STD' };
   db.vehicleCatalog.unshift(item);
   logAudit(req.user, { moduleKey: 'master', action: 'CREATE', entity: `${brand} ${model}`, details: `Added vehicle catalog entry (${type || '2W'})` });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ item });
 });
 
-app.put('/api/master/vehicles/:id', authenticate, authorize('master', 'edit'), (req, res) => {
+app.put('/api/master/vehicles/:id', authenticate, authorize('master', 'edit'), async (req, res) => {
   const db = getState();
   const v = db.vehicleCatalog.find((x) => x.id === req.params.id);
   if (!v) return res.status(404).json({ error: 'Vehicle not found.' });
@@ -608,20 +623,20 @@ app.put('/api/master/vehicles/:id', authenticate, authorize('master', 'edit'), (
   });
   delete v.rtoCode;
   delete v.exShowroom;
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ item: v });
 });
 
-app.delete('/api/master/vehicles/:id', authenticate, authorize('master', 'delete'), (req, res) => {
+app.delete('/api/master/vehicles/:id', authenticate, authorize('master', 'delete'), async (req, res) => {
   const db = getState();
   db.vehicleCatalog = db.vehicleCatalog.filter((x) => x.id !== req.params.id);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
-app.post('/api/master/agents', authenticate, authorize('master', 'create'), (req, res) => {
+app.post('/api/master/agents', authenticate, authorize('master', 'create'), async (req, res) => {
   const db = getState();
-  const { branchId = 'BR-1', fullName, phone, assignedLocations, commissionPct, status = 'active' } = req.body || {};
+  const { branchId = getDefaultBranchId(getState()), fullName, phone, assignedLocations, commissionPct, status = 'active' } = req.body || {};
   if (!fullName || !phone) return res.status(400).json({ error: 'Agent name and phone required.' });
   const phoneError = validateIndianMobile(phone, { required: true });
   if (phoneError) return res.status(400).json({ error: phoneError, fieldErrors: { phone: phoneError } });
@@ -635,11 +650,11 @@ app.post('/api/master/agents', authenticate, authorize('master', 'create'), (req
     status,
   };
   db.agents.push(agent);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ agent });
 });
 
-app.put('/api/master/agents/:id', authenticate, authorize('master', 'edit'), (req, res) => {
+app.put('/api/master/agents/:id', authenticate, authorize('master', 'edit'), async (req, res) => {
   const db = getState();
   const agent = db.agents.find((a) => a.id === req.params.id);
   if (!agent) return res.status(404).json({ error: 'Agent not found.' });
@@ -656,20 +671,20 @@ app.put('/api/master/agents/:id', authenticate, authorize('master', 'edit'), (re
     status: req.body.status ?? agent.status,
   });
   delete agent.monthlyTarget;
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ agent });
 });
 
-app.delete('/api/master/agents/:id', authenticate, authorize('master', 'delete'), (req, res) => {
+app.delete('/api/master/agents/:id', authenticate, authorize('master', 'delete'), async (req, res) => {
   const db = getState();
   db.agents = db.agents.filter((a) => a.id !== req.params.id);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
-app.post('/api/master/dealers', authenticate, authorize('master', 'create'), (req, res) => {
+app.post('/api/master/dealers', authenticate, authorize('master', 'create'), async (req, res) => {
   const db = getState();
-  const { branchId = 'BR-1', showroomName, contactPerson, phone, city, commissionType, commissionValue } = req.body || {};
+  const { branchId = getDefaultBranchId(getState()), showroomName, contactPerson, phone, city, commissionType, commissionValue } = req.body || {};
   if (!showroomName || !phone) return res.status(400).json({ error: 'Showroom name and phone required.' });
   const phoneError = validateIndianMobile(phone, { required: true });
   if (phoneError) return res.status(400).json({ error: phoneError, fieldErrors: { phone: phoneError } });
@@ -682,11 +697,11 @@ app.post('/api/master/dealers', authenticate, authorize('master', 'create'), (re
     payoutPaid: 0, payoutPending: 0, status: 'active',
   };
   db.dealers.push(dealer);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ dealer });
 });
 
-app.put('/api/master/dealers/:id', authenticate, authorize('master', 'edit'), (req, res) => {
+app.put('/api/master/dealers/:id', authenticate, authorize('master', 'edit'), async (req, res) => {
   const db = getState();
   const d = db.dealers.find((x) => x.id === req.params.id);
   if (!d) return res.status(404).json({ error: 'Dealer not found.' });
@@ -705,14 +720,14 @@ app.put('/api/master/dealers/:id', authenticate, authorize('master', 'edit'), (r
     payoutPaid: req.body.payoutPaid !== undefined ? Number(req.body.payoutPaid) : d.payoutPaid,
     payoutPending: req.body.payoutPending !== undefined ? Number(req.body.payoutPending) : d.payoutPending,
   });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ dealer: d });
 });
 
-app.delete('/api/master/dealers/:id', authenticate, authorize('master', 'delete'), (req, res) => {
+app.delete('/api/master/dealers/:id', authenticate, authorize('master', 'delete'), async (req, res) => {
   const db = getState();
   db.dealers = db.dealers.filter((x) => x.id !== req.params.id);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
@@ -764,7 +779,7 @@ app.post('/api/customers', authenticate, authorize('customer', 'create'), (req, 
   Object.keys(fieldErrors).forEach((key) => { if (!fieldErrors[key]) delete fieldErrors[key]; });
   if (Object.keys(fieldErrors).length) return res.status(400).json({ error: 'Check the customer identity details.', fieldErrors });
   const cust = {
-    id: nextCustomerId(), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+    id: nextCustomerId(), branchId: b.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
     locationId: b.locationId || 'LOC-1', fullName: String(b.fullName).trim(), phone: b.phone,
     createdAt: new Date().toISOString(),
     state: b.state || '', district: b.district || '', city: b.city || 'Chennai',
@@ -1180,7 +1195,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
       && !db.customers.some((customer) => customer.id === reservedCustomerId);
     createdCustomer = {
       id: canUseReservedId ? reservedCustomerId : nextCustomerId(),
-      branchId: b.branchId || 'BR-1',
+      branchId: b.branchId || getDefaultBranchId(getState()),
       code: `C-${1001 + db.customers.length}`,
       locationId: b.locationId || 'LOC-1',
       fullName: String(nc.fullName).trim(),
@@ -1223,13 +1238,13 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
   const loanPrefixKey = loanType === 'mortgage' ? 'mortgage_loan' : 'vehicle_loan';
   const loanPrefix = db.settings?.prefixes?.find((item) => item.key === loanPrefixKey);
   const reservedLoanNo = String(b.reservedLoanNo || '');
-  const reservedLoanBranch = String(b.branchId || 'BR-1');
+  const reservedLoanBranch = String(b.branchId || getDefaultBranchId(getState()));
   const reservedBookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const canUseReservedLoanNo = reservedLoanNo
     && loanPrefix
     && reservedLoanNo.startsWith(`${loanPrefix.prefix}${loanPrefix.separator || '/'}`)
     && !db.loans.some((existing) => existing.loanNo === reservedLoanNo
-      && String(existing.branchId || 'BR-1') === reservedLoanBranch
+      && String(existing.branchId || getDefaultBranchId(getState())) === reservedLoanBranch
       && (existing.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === reservedBookType);
   const loanNo = canUseReservedLoanNo ? reservedLoanNo : generateUniqueLoanNumber(loanType);
   const missingDocs = [];
@@ -1255,7 +1270,7 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
     id: nextId('LN'),
     loanNo,
     loanType,
-    branchId: b.branchId || 'BR-1',
+    branchId: b.branchId || getDefaultBranchId(getState()),
     customerId: linkedCustomerId,
     locationId: b.locationId || 'LOC-1',
     agentId: b.agentId || null,
@@ -1687,7 +1702,7 @@ app.post('/api/loans/:id/top-up', authenticate, authorize('loans', 'edit'), (req
   const portfolioLedger = resolvePortfolioLedger(db, loan.loanType);
   postJournalEntry({
     type: 'disbursement',
-    branchId: loan.branchId || 'BR-1',
+    branchId: loan.branchId || getDefaultBranchId(getState()),
     debitLedgerName: portfolioLedger,
     creditLedgerName: creditLedger,
     amount: topUpAmount,
@@ -1744,7 +1759,7 @@ app.post('/api/loans/:id/re-loan', authenticate, authorize('loans', 'edit'), (re
   const receipt = {
     id: nextId('RCP'),
     receiptNo,
-    branchId: loan.branchId || 'BR-1',
+    branchId: loan.branchId || getDefaultBranchId(getState()),
     loanId: loan.id,
     customerId: loan.customerId,
     receiptType: 're_loan_closure',
@@ -1770,21 +1785,21 @@ app.post('/api/loans/:id/re-loan', authenticate, authorize('loans', 'edit'), (re
   const portfolioLedger = resolvePortfolioLedger(db, loan.loanType);
   if (principalBal > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: debitLedger, creditLedgerName: portfolioLedger,
       amount: principalBal, narration: `Re-Loan closure principal · ${loan.loanNo} (${receiptNo})`, createdBy: req.user.fullName,
     });
   }
   if (interestDue > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: debitLedger, creditLedgerName: 'Interest Income',
       amount: interestDue, narration: `Re-Loan closure interest · ${loan.loanNo} (${receiptNo})`, createdBy: req.user.fullName,
     });
   }
   if (penaltyDue > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: debitLedger, creditLedgerName: 'Penalty & Bounce Income',
       amount: penaltyDue, narration: `Re-Loan closure penalty/bounce · ${loan.loanNo} (${receiptNo})`, createdBy: req.user.fullName,
     });
@@ -1865,7 +1880,7 @@ app.post('/api/fds', authenticate, authorize('loans', 'create'), (req, res) => {
   if (b.customerMode === 'new' && b.newCustomer?.fullName && b.newCustomer?.phone) {
     const nc = b.newCustomer;
     createdCustomer = {
-      id: nextCustomerId(), branchId: b.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId: b.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
       locationId: b.locationId || 'LOC-1', fullName: nc.fullName, phone: nc.phone,
       city: nc.city || 'Chennai', address: nc.address || '', occupation: nc.occupation || 'Depositor',
       monthlyIncome: Number(nc.monthlyIncome) || 40000, aadhaar: nc.aadhaar || '', pan: nc.pan || '', dl: '',
@@ -1887,7 +1902,7 @@ app.post('/api/fds', authenticate, authorize('loans', 'create'), (req, res) => {
   });
   const fdNo = generateDocNumber('fixed_deposit');
   const fd = {
-    id: nextId('FD'), fdNo, branchId: b.branchId || 'BR-1', customerId: linkedCustomerId,
+    id: nextId('FD'), fdNo, branchId: b.branchId || getDefaultBranchId(getState()), customerId: linkedCustomerId,
     depositAmount: calc.depositAmount, annualRate: calc.annualRate, tenureMonths: calc.tenureMonths,
     payoutFrequency: calc.payoutFrequency, periodicPayout: calc.periodicPayout,
     totalInterest: calc.totalInterest, maturityAmount: calc.maturityAmount,
@@ -2027,7 +2042,7 @@ app.post('/api/seizures', authenticate, authorize('loans', 'create'), (req, res)
   const memoNo = generateDocNumber('seizure');
   const photos = Array.isArray(conditionPhotos) ? conditionPhotos.filter(Boolean) : [];
   const seizure = {
-    id: nextId('SZ'), memoNo, branchId: loan.branchId || 'BR-1', loanId,
+    id: nextId('SZ'), memoNo, branchId: loan.branchId || getDefaultBranchId(getState()), loanId,
     seizedAt: seizedAt || new Date().toISOString().slice(0, 16),
     reason: reason || 'Payment default',
     yardLocation: yardLocation || 'Main Yard',
@@ -2206,7 +2221,7 @@ app.post('/api/seizures/:id/payment-corrections', authenticate, authorize('loans
     loan.bounceChargesDue = roundMoney(Math.max(0, (Number(loan.bounceChargesDue) || 0) + delta));
     postJournalEntry({
       type: delta > 0 ? 'income' : 'expense',
-      branchId: seizure.branchId || loan.branchId || 'BR-1',
+      branchId: seizure.branchId || loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: delta > 0 ? 'Vehicle Loan Portfolio' : 'Customer Recovery Charges',
       creditLedgerName: delta > 0 ? 'Customer Recovery Charges' : 'Vehicle Loan Portfolio',
       amount: Math.abs(delta),
@@ -2216,7 +2231,7 @@ app.post('/api/seizures/:id/payment-corrections', authenticate, authorize('loans
   } else {
     postJournalEntry({
       type: delta > 0 ? 'expense' : 'receipt',
-      branchId: seizure.branchId || loan.branchId || 'BR-1',
+      branchId: seizure.branchId || loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: delta > 0 ? 'Staff Seizing Bata Expense' : 'Cash-in-Hand (HO)',
       creditLedgerName: delta > 0 ? 'Cash-in-Hand (HO)' : 'Staff Seizing Bata Expense',
       amount: Math.abs(delta),
@@ -2280,7 +2295,7 @@ app.post('/api/seizures/:id/settle', authenticate, authorize('loans', 'edit'), (
   }
   postJournalEntry({
     type: 'receipt',
-    branchId: sz.branchId || 'BR-1',
+    branchId: sz.branchId || getDefaultBranchId(getState()),
     debitLedgerName: 'HDFC Bank Current A/c',
     creditLedgerName: 'Vehicle Loan Portfolio',
     amount: amt,
@@ -2471,7 +2486,7 @@ app.post('/api/receipts', authenticate, authorize('billing', 'create'), (req, re
 
   const receiptNo = generateDocNumber('receipt');
   const receipt = {
-    id: nextId('RCP'), receiptNo, branchId: loan.branchId || 'BR-1', loanId: loan.id, customerId: loan.customerId,
+    id: nextId('RCP'), receiptNo, branchId: loan.branchId || getDefaultBranchId(getState()), loanId: loan.id, customerId: loan.customerId,
     receiptType: receiptType === 'settlement' ? 'settlement' : (alloc.advanceCredit > 0 ? 'advance' : receiptType),
     paymentMode, cashAmount: resolvedCash, bankAmount: resolvedBank, amountReceived: amt,
     principalSplit: alloc.principalSplit, interestSplit: alloc.interestSplit,
@@ -2501,7 +2516,7 @@ app.post('/api/receipts', authenticate, authorize('billing', 'create'), (req, re
       rem = roundMoney(rem - takeCash);
       postJournalEntry({
         type: 'receipt',
-        branchId: loan.branchId || 'BR-1',
+        branchId: loan.branchId || getDefaultBranchId(getState()),
         debitLedgerName: 'Cash-in-Hand (HO)',
         creditLedgerName: leg.credit,
         amount: takeCash,
@@ -2515,7 +2530,7 @@ app.post('/api/receipts', authenticate, authorize('billing', 'create'), (req, re
       rem = roundMoney(rem - takeBank);
       postJournalEntry({
         type: 'receipt',
-        branchId: loan.branchId || 'BR-1',
+        branchId: loan.branchId || getDefaultBranchId(getState()),
         debitLedgerName: 'ICICI Collection UPI A/c',
         creditLedgerName: leg.credit,
         amount: takeBank,
@@ -2556,7 +2571,7 @@ app.post('/api/loans/:id/foreclose', authenticate, authorize('billing', 'create'
 
   const receiptNo = generateDocNumber('receipt');
   const receipt = {
-    id: nextId('RCP'), receiptNo, branchId: loan.branchId || 'BR-1', loanId: loan.id, customerId: loan.customerId,
+    id: nextId('RCP'), receiptNo, branchId: loan.branchId || getDefaultBranchId(getState()), loanId: loan.id, customerId: loan.customerId,
     receiptType: 'foreclosure', paymentMode: req.body.paymentMode || 'bank_transfer',
     amountReceived: quote.netSettlement, principalSplit: quote.remainingPrincipal,
     interestSplit: quote.accruedInterest, penaltySplit: quote.odPenaltyDue,
@@ -2572,21 +2587,21 @@ app.post('/api/loans/:id/foreclose', authenticate, authorize('billing', 'create'
   const fcFees = roundMoney(Math.max(0, quote.netSettlement - fcPrincipal - fcInterest));
   if (fcPrincipal > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: fcDebit, creditLedgerName: fcPortfolio,
       amount: fcPrincipal, narration: `Foreclosure principal ${loan.loanNo} · ${loan.nocNo}`, createdBy: req.user.fullName,
     });
   }
   if (fcInterest > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: fcDebit, creditLedgerName: 'Interest Income',
       amount: fcInterest, narration: `Foreclosure interest ${loan.loanNo} · ${loan.nocNo}`, createdBy: req.user.fullName,
     });
   }
   if (fcFees > 0) {
     postJournalEntry({
-      type: 'receipt', branchId: loan.branchId || 'BR-1',
+      type: 'receipt', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: fcDebit, creditLedgerName: 'Penalty & Bounce Income',
       amount: fcFees, narration: `Foreclosure charges/penalty ${loan.loanNo} · ${loan.nocNo}`, createdBy: req.user.fullName,
     });
@@ -2650,7 +2665,7 @@ app.delete('/api/accounts/ledgers/:id', authenticate, authorize('accounts', 'del
 });
 
 app.post('/api/vouchers', authenticate, authorize('accounts', 'create'), (req, res) => {
-  const { type = 'expense', ledgerName, paymentMode = 'cash', amount, narration, branchId = 'BR-1', debitLedgerName, creditLedgerName } = req.body || {};
+  const { type = 'expense', ledgerName, paymentMode = 'cash', amount, narration, branchId = getDefaultBranchId(getState()), debitLedgerName, creditLedgerName } = req.body || {};
   const amt = roundMoney(Number(amount));
   if (amt <= 0) return res.status(400).json({ error: 'Positive amount required.' });
   const cashBank = paymentMode === 'cash' ? 'Cash-in-Hand (HO)' : 'HDFC Bank Current A/c';
@@ -2704,7 +2719,7 @@ app.post('/api/day-end/:id/approve', authenticate, requireRoles('superadmin', 'a
 // ---------------------------------------------------------------------------
 // STAFF (Details CRUD, Lock, RBAC, Attendance, Salary Slip)
 // ---------------------------------------------------------------------------
-app.post('/api/staff', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
+app.post('/api/staff', authenticate, requireRoles('superadmin', 'admin', 'manager'), async (req, res) => {
   const db = getState();
   const b = req.body || {};
   if (!b.fullName || (!b.email && !b.username)) return res.status(400).json({ error: 'Staff name and email or username required.' });
@@ -2718,7 +2733,7 @@ app.post('/api/staff', authenticate, requireRoles('superadmin', 'admin', 'manage
   }
   const staff = {
     id: nextId('USR'),
-    branchId: b.branchId || 'BR-1',
+    branchId: b.branchId || getDefaultBranchId(getState()),
     employeeCode: `EMP-${String(db.users.length + 1).padStart(3, '0')}`,
     username: usernameVal,
     fullName: b.fullName,
@@ -2737,11 +2752,11 @@ app.post('/api/staff', authenticate, requireRoles('superadmin', 'admin', 'manage
   };
   db.users.push(staff);
   logAudit(req.user, { moduleKey: 'staff', action: 'CREATE', entity: staff.employeeCode, details: `Added staff ${staff.fullName} (${staff.roleSlug}) with inline permissions` });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ user: sanitizeUser(staff) });
 });
 
-app.put('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
+app.put('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin', 'manager'), async (req, res) => {
   const db = getState();
   const u = db.users.find((x) => x.id === req.params.id);
   if (!u) return res.status(404).json({ error: 'Staff not found.' });
@@ -2773,21 +2788,21 @@ app.put('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin', 'man
     u.passwordHash = hashPassword(String(req.body.password));
   }
   logAudit(req.user, { moduleKey: 'staff', action: 'UPDATE', entity: u.employeeCode, details: `Updated staff ${u.fullName} profile & inline permissions` });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ user: sanitizeUser(u) });
 });
 
-app.delete('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin'), (req, res) => {
+app.delete('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin'), async (req, res) => {
   const db = getState();
   const u = db.users.find((x) => x.id === req.params.id);
   if (!u) return res.status(404).json({ error: 'Staff not found.' });
   if (u.roleSlug === 'superadmin') return res.status(400).json({ error: 'Cannot delete primary Superadmin.' });
   db.users = db.users.filter((x) => x.id !== req.params.id);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ ok: true });
 });
 
-app.patch('/api/staff/:id/lock', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
+app.patch('/api/staff/:id/lock', authenticate, requireRoles('superadmin', 'admin', 'manager'), async (req, res) => {
   const db = getState();
   const u = db.users.find((x) => x.id === req.params.id);
   if (!u) return res.status(404).json({ error: 'User not found.' });
@@ -2795,11 +2810,11 @@ app.patch('/api/staff/:id/lock', authenticate, requireRoles('superadmin', 'admin
     return res.status(400).json({ error: 'Cannot lock primary Superadmin.' });
   }
   u.isLocked = Boolean(req.body.isLocked);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ user: sanitizeUser(u) });
 });
 
-app.put('/api/staff/roles/:slug', authenticate, requireRoles('superadmin', 'admin'), (req, res) => {
+app.put('/api/staff/roles/:slug', authenticate, requireRoles('superadmin', 'admin'), async (req, res) => {
   const db = getState();
   const r = db.roles.find((x) => x.slug === req.params.slug);
   if (!r) return res.status(404).json({ error: 'Role not found.' });
@@ -2807,11 +2822,11 @@ app.put('/api/staff/roles/:slug', authenticate, requireRoles('superadmin', 'admi
   if (req.body.loginWindowStart) r.loginWindowStart = req.body.loginWindowStart;
   if (req.body.loginWindowEnd) r.loginWindowEnd = req.body.loginWindowEnd;
   logAudit(req.user, { moduleKey: 'staff', action: 'UPDATE', entity: r.name, details: 'Updated RBAC permissions & hours' });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ role: r });
 });
 
-app.post('/api/staff/attendance', authenticate, authorize('staff', 'create'), (req, res) => {
+app.post('/api/staff/attendance', authenticate, authorize('staff', 'create'), async (req, res) => {
   const db = getState();
   if (!Array.isArray(db.attendance)) db.attendance = [];
   const { date, staffId, status = 'present', checkIn = '09:00', checkOut = '', notes = '' } = req.body || {};
@@ -2820,16 +2835,16 @@ app.post('/api/staff/attendance', authenticate, authorize('staff', 'create'), (r
   const existing = db.attendance.find((a) => a.staffId === staffId && a.date === date);
   if (existing) {
     Object.assign(existing, { status, checkIn, checkOut, notes });
-    persistState();
+    if (!await persistCrudState(res)) return;
     return res.json({ attendance: existing });
   }
-  const att = { id: nextId('ATT'), date, staffId, branchId: staff?.branchId || 'BR-1', status, checkIn, checkOut, notes };
+  const att = { id: nextId('ATT'), date, staffId, branchId: staff?.branchId || getDefaultBranchId(getState()), status, checkIn, checkOut, notes };
   db.attendance.unshift(att);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ attendance: att });
 });
 
-app.post('/api/staff/salary-slips', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
+app.post('/api/staff/salary-slips', authenticate, requireRoles('superadmin', 'admin', 'manager'), async (req, res) => {
   const db = getState();
   if (!Array.isArray(db.salarySlips)) db.salarySlips = [];
   const { staffId, month, basicPay, allowance = 0, commission = 0, deductions = 0 } = req.body || {};
@@ -2843,7 +2858,7 @@ app.post('/api/staff/salary-slips', authenticate, requireRoles('superadmin', 'ad
     id: nextId('SAL'),
     slipNo: generateDocNumber('salary'),
     staffId,
-    branchId: staff?.branchId || 'BR-1',
+    branchId: staff?.branchId || getDefaultBranchId(getState()),
     month,
     basicPay: basic,
     allowance: allw,
@@ -2854,11 +2869,11 @@ app.post('/api/staff/salary-slips', authenticate, requireRoles('superadmin', 'ad
     paidAt: null,
   };
   db.salarySlips.unshift(slip);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.status(201).json({ slip });
 });
 
-app.patch('/api/staff/salary-slips/:id/pay', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
+app.patch('/api/staff/salary-slips/:id/pay', authenticate, requireRoles('superadmin', 'admin', 'manager'), async (req, res) => {
   const db = getState();
   const slip = (db.salarySlips || []).find((s) => s.id === req.params.id);
   if (!slip) return res.status(404).json({ error: 'Salary slip not found.' });
@@ -2866,21 +2881,21 @@ app.patch('/api/staff/salary-slips/:id/pay', authenticate, requireRoles('superad
   slip.paidAt = new Date().toISOString().slice(0, 10);
   postJournalEntry({
     type: 'expense',
-    branchId: slip.branchId || 'BR-1',
+    branchId: slip.branchId || getDefaultBranchId(getState()),
     debitLedgerName: 'Staff Salaries & Incentives',
     creditLedgerName: 'HDFC Bank Current A/c',
     amount: slip.netPay,
     narration: `Salary slip ${slip.slipNo} (${slip.month})`,
     createdBy: req.user.fullName,
   });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ slip });
 });
 
 // ---------------------------------------------------------------------------
 // SETTINGS (Company, Prefixes, Receipt Design, Templates)
 // ---------------------------------------------------------------------------
-app.put('/api/settings/company', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.put('/api/settings/company', authenticate, authorize('settings', 'edit'), async (req, res) => {
   const db = getState();
   const allowed = ['name', 'legalName', 'gstin', 'rbiLicenseNo', 'phone', 'altPhone', 'email', 'website', 'address', 'upiId', 'paymentQrImage', 'logoUrl', 'defaultLanguage'];
   for (const k of allowed) {
@@ -2900,7 +2915,7 @@ app.put('/api/settings/company', authenticate, authorize('settings', 'edit'), (r
     db.settings.whatsappTemplates = { ...(db.settings.whatsappTemplates || {}), ...req.body.whatsappTemplates };
   }
   logAudit(req.user, { moduleKey: 'settings', action: 'UPDATE', entity: 'Company Profile', details: 'Updated company profile, UPI QR & settlement %' });
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ company: db.company, settings: db.settings });
 });
 
@@ -2927,11 +2942,11 @@ app.post('/api/settings/company/logo', authenticate, authorize('settings', 'edit
     entity: 'Company Logo',
     details: 'Uploaded a company logo.',
   });
-  persistState();
+  if (!await persistCrudState(res)) return;
   return res.status(201).json({ company: db.company });
 });
 
-app.put('/api/settings/prefixes', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.put('/api/settings/prefixes', authenticate, authorize('settings', 'edit'), async (req, res) => {
   const db = getState();
   if (Array.isArray(req.body.prefixes)) {
     db.settings.prefixes = req.body.prefixes.map((p) => ({
@@ -2940,11 +2955,11 @@ app.put('/api/settings/prefixes', authenticate, authorize('settings', 'edit'), (
       padding: Math.max(2, Math.min(8, Number(p.padding) || 4)),
     }));
   }
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ prefixes: db.settings.prefixes });
 });
 
-app.put('/api/settings/vehicle-registration', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.put('/api/settings/vehicle-registration', authenticate, authorize('settings', 'edit'), async (req, res) => {
   const db = getState();
   const requested = req.body?.formats;
   if (!requested || typeof requested !== 'object' || Array.isArray(requested)) {
@@ -2965,27 +2980,27 @@ app.put('/api/settings/vehicle-registration', authenticate, authorize('settings'
   }
   db.settings.vehicleRegistrationFormats = formats;
   logAudit(req.user, { moduleKey: 'settings', action: 'UPDATE', entity: 'Vehicle Registration Formats', details: 'Updated state-wise vehicle registration formats.' });
-  persistState();
+  if (!await persistCrudState(res)) return;
   return res.json({ vehicleRegistrationFormats: formats });
 });
 
-app.put('/api/settings/receipt-design', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.put('/api/settings/receipt-design', authenticate, authorize('settings', 'edit'), async (req, res) => {
   const db = getState();
   db.settings.receiptDesign = { ...db.settings.receiptDesign, ...req.body };
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ receiptDesign: db.settings.receiptDesign });
 });
 
-app.put('/api/settings/templates/:id', authenticate, authorize('settings', 'edit'), (req, res) => {
+app.put('/api/settings/templates/:id', authenticate, authorize('settings', 'edit'), async (req, res) => {
   const db = getState();
   const tpl = db.templates.find((t) => t.id === req.params.id);
   if (!tpl) return res.status(404).json({ error: 'Template not found.' });
   if (req.body.body !== undefined) tpl.body = String(req.body.body);
-  persistState();
+  if (!await persistCrudState(res)) return;
   res.json({ template: tpl });
 });
 
-app.post('/api/mobile/sync', authenticate, (req, res) => {
+app.post('/api/mobile/sync', authenticate, async (req, res) => {
   res.status(410).json({
     error: 'Batch metadata sync is no longer supported. Replay each queued receipt or follow-up through its API endpoint.',
   });
@@ -3340,7 +3355,7 @@ app.post('/api/bounces', authenticate, authorize('pending', 'create'), (req, res
   if (!loan || !instrumentNo) return res.status(400).json({ error: 'Valid loan and instrument number required.' });
   const charge = roundMoney(Math.max(0, Number(bounceCharge) || 0));
   const item = {
-    id: nextId('BNC'), loanId: loan.id, customerId: loan.customerId, branchId: loan.branchId || 'BR-1',
+    id: nextId('BNC'), loanId: loan.id, customerId: loan.customerId, branchId: loan.branchId || getDefaultBranchId(getState()),
     instrumentType, instrumentNo: String(instrumentNo), bankName: String(bankName),
     amount: roundMoney(Number(amount) || loan.emiAmount || 0), bounceCharge: charge,
     reason: String(reason), bounceDate: bounceDate || new Date().toISOString().slice(0, 10),
@@ -3351,7 +3366,7 @@ app.post('/api/bounces', authenticate, authorize('pending', 'create'), (req, res
   if (charge > 0) {
     loan.bounceChargesDue = roundMoney((loan.bounceChargesDue || 0) + charge);
     postJournalEntry({
-      type: 'income', branchId: loan.branchId || 'BR-1',
+      type: 'income', branchId: loan.branchId || getDefaultBranchId(getState()),
       debitLedgerName: loan.loanType === 'mortgage' ? 'Mortgage Loan Portfolio' : 'Vehicle Loan Portfolio',
       creditLedgerName: 'Penalty & Bounce Income',
       amount: charge, narration: `Bounce fee · ${instrumentNo} (${loan.loanNo})`, createdBy: req.user.fullName,
@@ -3375,7 +3390,7 @@ app.patch('/api/bounces/:id', authenticate, authorize('pending', 'edit'), (req, 
 app.post('/api/cash-handovers', authenticate, authorize('accounts', 'create'), (req, res) => {
   const db = getState();
   if (!Array.isArray(db.cashHandovers)) db.cashHandovers = [];
-  const { branchId = 'BR-1', counts = {}, expectedCash, notes = '' } = req.body || {};
+  const { branchId = getDefaultBranchId(getState()), counts = {}, expectedCash, notes = '' } = req.body || {};
   const countedCash = calculateDenominationTotal(counts);
   const expected = roundMoney(Number(expectedCash ?? buildSummary(filterStateForScope(db, req.scope)).cashInHand) || 0);
   const variance = roundMoney(countedCash - expected);
@@ -3405,7 +3420,7 @@ app.patch('/api/cash-handovers/:id/approve', authenticate, requireRoles('superad
 app.post('/api/investors', authenticate, requireRoles('superadmin', 'admin', 'manager'), (req, res) => {
   const db = getState();
   if (!Array.isArray(db.investors)) db.investors = [];
-  const { name, phone = '', branchId = 'BR-1', capitalInvested, sharePct = 0, interestRateAnnual = 12 } = req.body || {};
+  const { name, phone = '', branchId = getDefaultBranchId(getState()), capitalInvested, sharePct = 0, interestRateAnnual = 12 } = req.body || {};
   const cap = roundMoney(Number(capitalInvested) || 0);
   if (!name || cap <= 0) return res.status(400).json({ error: 'Investor name and positive capital required.' });
   const investor = {
@@ -3432,7 +3447,7 @@ app.post('/api/investors/:id/payout', authenticate, requireRoles('superadmin', '
   if (amt <= 0) return res.status(400).json({ error: 'Positive payout amount required.' });
   inv.totalPayout = roundMoney((inv.totalPayout || 0) + amt);
   postJournalEntry({
-    type: 'expense', branchId: inv.branchId || 'BR-1',
+    type: 'expense', branchId: inv.branchId || getDefaultBranchId(getState()),
     debitLedgerName: 'Investor & FD Interest Expense', creditLedgerName: 'HDFC Bank Current A/c',
     amount: amt, narration: `Investor interest payout · ${inv.name}`, createdBy: req.user.fullName,
   });
@@ -3469,7 +3484,7 @@ app.post('/api/approvals/:id/resolve', authenticate, requireRoles('superadmin', 
       loan.outstandingInterest = roundMoney(Math.max(0, loan.outstandingInterest - alloc.interestSplit));
       loan.outstandingPrincipal = roundMoney(Math.max(0, loan.outstandingPrincipal - alloc.principalSplit));
       db.receipts.unshift({
-        id: nextId('RCP'), receiptNo, branchId: loan.branchId || 'BR-1', loanId: loan.id, customerId: loan.customerId,
+        id: nextId('RCP'), receiptNo, branchId: loan.branchId || getDefaultBranchId(getState()), loanId: loan.id, customerId: loan.customerId,
         receiptType: apr.receiptType || 'emi', paymentMode: apr.paymentMode || 'cash',
         cashAmount: apr.cashAmount || (apr.paymentMode === 'cash' ? apr.amount : 0),
         bankAmount: apr.bankAmount || (apr.paymentMode !== 'cash' ? apr.amount : 0),
@@ -3571,7 +3586,7 @@ app.post('/api/import/customers', authenticate, authorize('customer', 'create'),
       continue;
     }
     db.customers.unshift({
-      id: nextCustomerId(), branchId: r.branchId || 'BR-1', code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId: r.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
       locationId: r.locationId || 'LOC-1', fullName: String(r.fullName).trim(), phone: String(r.phone).trim(),
       createdAt: new Date().toISOString(), state: String(r.state || ''), district: String(r.district || ''),
       city: String(r.city || 'Chennai'), place: String(r.place || ''), area: String(r.area || ''),

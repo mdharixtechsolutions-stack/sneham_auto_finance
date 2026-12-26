@@ -53,8 +53,14 @@ export function authenticate(req, res, next) {
     : (role?.permissions || {});
 
   const activeBranchId = decoded.branchId || user.branchId;
-  const activeBranch = findBranchById(db, activeBranchId);
   const allowedBranches = allowedBranchesForUser(db, user);
+  const requestedBranch = findBranchById(db, activeBranchId);
+  const branchAdministrator = ['superadmin', 'admin'].includes(user.roleSlug);
+  const activeBranch = requestedBranch && allowedBranches.some((branch) => String(branch.id) === String(requestedBranch.id))
+    ? requestedBranch
+    : branchAdministrator
+      ? allowedBranches.find((branch) => String(branch.name || '').trim().toLowerCase() === 'udumalpet') || allowedBranches[0]
+      : null;
   if (!activeBranch || !allowedBranches.some((branch) => String(branch.id) === String(activeBranch.id))) {
     return res.status(403).json({ error: 'The selected branch is not assigned to this user.' });
   }
@@ -91,7 +97,7 @@ export function authenticate(req, res, next) {
     bookType,
     allowedBranchIds: req.user.allowedBranchIds,
   };
-  const isBranchAdministrator = ['superadmin', 'admin'].includes(user.roleSlug);
+  const isBranchAdministrator = branchAdministrator;
   if (!isBranchAdministrator && !requestTargetsInScope(req, db, scope)) {
     return res.status(404).json({ error: 'Record not found in the active branch and book.' });
   }
