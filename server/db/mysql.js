@@ -66,6 +66,12 @@ function groupId(name) {
   return `LG-${String(name || 'Other').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
+function buildUniqueVoucherNo(voucherBranchId) {
+  const year = new Date().getFullYear();
+  const branchToken = String(voucherBranchId || 'SHARED').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'SHARED';
+  return `JV/${year}/${branchToken}/${Date.now()}-${randomBytes(8).toString('hex')}`;
+}
+
 function appDataRows(db) {
   const rows = [];
   for (const collection of appDataCollections) {
@@ -278,10 +284,22 @@ async function writeState(state) {
         [String(account.id), branchId, bookType, account.code || null, String(account.name), groupId(account.group), Number(account.balance) || 0, json(account)],
       );
     }
+
+    const seenVoucherNos = new Set();
     for (const voucher of state.vouchers || []) {
       const voucherBranchId = branchOf(voucher);
       const voucherBookType = recordBook(voucher);
-      let voucherNo = String(voucher.voucherNo ?? '').trim() || null;
+      let voucherNo = String(voucher.voucherNo ?? voucher.voucher_no ?? '').trim() || null;
+
+      if (voucherNo) {
+        const scopeVoucherKey = `${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`;
+        if (seenVoucherNos.has(scopeVoucherKey)) {
+          voucherNo = buildUniqueVoucherNo(voucherBranchId);
+          voucher.voucherNo = voucherNo;
+        }
+        seenVoucherNos.add(`${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`);
+      }
+
       let attempt = 0;
       while (true) {
         try {
@@ -296,14 +314,21 @@ async function writeState(state) {
           );
           break;
         } catch (error) {
-          const isVoucherNumberConflict = error?.code === 'ER_DUP_ENTRY'
-            && /voucher/i.test(String(error.message || ''));
-          if (!isVoucherNumberConflict || attempt >= 4) throw error;
+          const msg = String(error?.sqlMessage || error?.message || '');
+          const isDup = error?.code === 'ER_DUP_ENTRY' || error?.errno === 1062;
+          const isVoucherKeyConflict = isDup && (
+            /voucher/i.test(msg) || /uq_/i.test(msg) || /key '.*voucher/i.test(msg)
+          );
+          if (!isVoucherKeyConflict || attempt >= 5) {
+            if (isDup) {
+              error.message = `Duplicate key in vouchers (${msg}) for voucher id=${voucher.id}, voucherNo=${voucherNo}`;
+            }
+            throw error;
+          }
           attempt += 1;
-          const year = new Date().getFullYear();
-          const branchToken = String(voucherBranchId || 'SHARED').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'SHARED';
-          voucherNo = `JV/${year}/${branchToken}/${Date.now()}-${randomBytes(8).toString('hex')}`;
+          voucherNo = buildUniqueVoucherNo(voucherBranchId);
           voucher.voucherNo = voucherNo;
+          seenVoucherNos.add(`${voucherBranchId || ''}|${voucherBookType}|${voucherNo}`);
         }
       }
     }
@@ -474,4 +499,3 @@ export {
   postVoucher,
   reverseVoucher,
 } from './store.js';
-
