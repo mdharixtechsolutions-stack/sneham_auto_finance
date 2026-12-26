@@ -1,7 +1,7 @@
-CREATE DATABASE IF NOT EXISTS sneham_auto_finance_erp
+CREATE DATABASE IF NOT EXISTS sneham_auto_finance
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
-USE sneham_auto_finance_erp;
+USE sneham_auto_finance;
 
 CREATE TABLE IF NOT EXISTS branches (
   id VARCHAR(191) PRIMARY KEY,
