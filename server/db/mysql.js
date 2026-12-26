@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { getDb, setDbState } from './store.js';
 import {
   pool,
@@ -250,7 +251,7 @@ async function writeState(state) {
         [
           String(receipt.id), branchOf(receipt), recordBook(receipt), hasScopedRecord(loanScopeKeys, receipt, receipt.loanId) ? receipt.loanId : null,
           hasScopedRecord(customerScopeKeys, receipt, receipt.customerId) ? receipt.customerId : null,
-          receipt.receiptNo || null, receipt.clientUuid || receipt.client_uuid || null,
+          String(receipt.receiptNo ?? '').trim() || null, receipt.clientUuid || receipt.client_uuid || null,
           receipt.receiptDate || null, Number(receipt.amountReceived) || 0, json(receipt),
         ],
       );
@@ -278,15 +279,33 @@ async function writeState(state) {
       );
     }
     for (const voucher of state.vouchers || []) {
-      await connection.execute(
-        'INSERT INTO vouchers (id, branch_id, book_type, voucher_no, debit_account_id, credit_account_id, amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-          String(voucher.id), branchOf(voucher), recordBook(voucher), voucher.voucherNo || null,
-          accountIds.get(`${branchOf(voucher)}|${recordBook(voucher)}|${voucher.debitLedger}`) || null,
-          accountIds.get(`${branchOf(voucher)}|${recordBook(voucher)}|${voucher.creditLedger}`) || null,
-          Number(voucher.amount) || 0, json(voucher),
-        ],
-      );
+      const voucherBranchId = branchOf(voucher);
+      const voucherBookType = recordBook(voucher);
+      let voucherNo = String(voucher.voucherNo ?? '').trim() || null;
+      let attempt = 0;
+      while (true) {
+        try {
+          await connection.execute(
+            'INSERT INTO vouchers (id, branch_id, book_type, voucher_no, debit_account_id, credit_account_id, amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+              String(voucher.id), voucherBranchId, voucherBookType, voucherNo,
+              accountIds.get(`${voucherBranchId}|${voucherBookType}|${voucher.debitLedger}`) || null,
+              accountIds.get(`${voucherBranchId}|${voucherBookType}|${voucher.creditLedger}`) || null,
+              Number(voucher.amount) || 0, json(voucher),
+            ],
+          );
+          break;
+        } catch (error) {
+          const isVoucherNumberConflict = error?.code === 'ER_DUP_ENTRY'
+            && /voucher/i.test(String(error.message || ''));
+          if (!isVoucherNumberConflict || attempt >= 4) throw error;
+          attempt += 1;
+          const year = new Date().getFullYear();
+          const branchToken = String(voucherBranchId || 'SHARED').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'SHARED';
+          voucherNo = `JV/${year}/${branchToken}/${Date.now()}-${randomBytes(8).toString('hex')}`;
+          voucher.voucherNo = voucherNo;
+        }
+      }
     }
 
     for (const record of state.attendance || []) {

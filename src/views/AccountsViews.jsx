@@ -64,7 +64,7 @@ const VIEW_META = {
   'accounts-balance-sheet': { title: 'Balance Sheet', subtitle: 'Statement of Assets vs Liabilities, Capital, and Retained Profit' },
   'accounts-cash-tally': { title: 'Cash Handover & Denomination Tally', subtitle: 'Count physical currency notes & coins, lock variance, and approve cashier handovers' },
   'accounts-branch-pnl': { title: 'Branch-Wise P&L Comparison', subtitle: 'Compare Income, Expenses, Disbursements, Collections & Net Profit per Branch ID' },
-  'accounts-investors': { title: 'Investor / Partner Capital Pool', subtitle: 'Track partner capital, profit share %, annual rate, interest payouts, and ROI' },
+  'accounts-investors': { title: 'Invest Share', subtitle: 'Track investor capital, profit share %, annual rate, interest payouts, and ROI' },
 };
 
 export default function AccountsViews({ activeView = 'accounts-ledger', data, onRefresh, onToast, onRequireAuth }) {
@@ -1121,12 +1121,12 @@ export default function AccountsViews({ activeView = 'accounts-ledger', data, on
         </div>
       )}
 
-      {/* INVESTOR / PARTNER CAPITAL POOL */}
+      {/* INVEST SHARE */}
       {activeView === 'accounts-investors' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
-              <div className="text-[11px] font-semibold text-blue-700">Total Capital Pool</div>
+              <div className="text-[11px] font-semibold text-blue-700">Total Invest Share Capital</div>
               <div className="text-xl font-extrabold font-mono text-blue-950">{formatINR(investors.reduce((s, i) => s + (Number(i.capitalInvested) || 0), 0))}</div>
             </div>
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
@@ -1139,7 +1139,7 @@ export default function AccountsViews({ activeView = 'accounts-ledger', data, on
             </div>
           </div>
 
-          <SectionCard title="Investor / Partner Register" subtitle={`${investors.length} investor account(s)`}>
+          <SectionCard title="Invest Share Register" subtitle={`${investors.length} investor account(s)`}>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
@@ -1445,13 +1445,13 @@ export default function AccountsViews({ activeView = 'accounts-ledger', data, on
       {/* ADD INVESTOR MODAL */}
       <Modal
         open={investorModalOpen}
-        title="Add Investor / Partner Capital"
-        subtitle="Posts bank receipt voucher to Investor Capital Pool ledger"
+        title="Add Investor · Invest Share"
+        subtitle="Posts bank receipt voucher to the Invest Share ledger"
         maxWidth="max-w-md"
         onClose={() => setInvestorModalOpen(false)}
       >
         <form onSubmit={handleCreateInvestor} className="space-y-3">
-          <Field label="Investor / Partner Name" required>
+          <Field label="Investor Name" required>
             <input className={inputCls} required value={investorForm.name} onChange={(e) => setInvestorForm({ ...investorForm, name: e.target.value })} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -1485,7 +1485,7 @@ export default function AccountsViews({ activeView = 'accounts-ledger', data, on
       {/* INVESTOR PAYOUT MODAL */}
       <Modal
         open={Boolean(payoutTarget)}
-        title={`Interest Payout · ${payoutTarget?.name || ''}`}
+        title={`Invest Share Interest Payout · ${payoutTarget?.name || ''}`}
         maxWidth="max-w-sm"
         onClose={() => setPayoutTarget(null)}
       >

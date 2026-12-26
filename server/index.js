@@ -160,12 +160,15 @@ function classifyDbError(error) {
   const message = String(error?.message || '');
   if (code === 'ER_DUP_ENTRY') {
     const keyMatch = message.match(/for key '([^']+)'/i);
-    const collection = keyMatch ? keyMatch[1].split('.')[0] : 'unknown';
+    const constraint = keyMatch ? keyMatch[1].split('.').at(-1) : 'unknown unique constraint';
+    const collection = /voucher/i.test(constraint) ? 'vouchers' : /receipt/i.test(constraint) ? 'receipts' : 'unknown';
+    const field = /voucher/i.test(constraint) ? 'voucher_no' : /receipt/i.test(constraint) ? 'receipt_no' : 'unique value';
     return {
       status: 409,
       code: 'DB_DUPLICATE_ENTRY',
       collection,
-      publicMessage: `A record with the same unique value already exists in ${collection}.`,
+      constraint,
+      publicMessage: `Duplicate ${field} value violates ${constraint} in ${collection}.`,
     };
   }
   if ([
@@ -194,6 +197,7 @@ function logDbError(error, req, meta = {}) {
     event: 'db_error',
     timestamp: new Date().toISOString(),
     errorCode: error?.code || info.code,
+    constraint: info.constraint || null,
     errno: error?.errno ?? null,
     sqlState: error?.sqlState ?? null,
     collection: meta.collection || info.collection,

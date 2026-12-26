@@ -100,7 +100,7 @@ export const TRANSLATIONS = {
     processingFeesReport: 'Processing Fees Report',
     cashHandoverTally: 'Cash Handover Tally',
     branchPnl: 'Branch-wise P&L',
-    investorsPool: 'Investors Pool',
+    investorsPool: 'Invest Share',
     approvalsQueue: 'Approvals & Sync',
     thermalPrinter: 'Thermal Printer',
   },

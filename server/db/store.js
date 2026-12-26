@@ -1,5 +1,6 @@
 import { calculateLoanSchedule, roundMoney } from '../lib/financeEngine.js';
 import { getRequestScope } from '../lib/requestScope.js';
+import { randomBytes } from 'node:crypto';
 
 const FULL_PERMS = { view: true, create: true, edit: true, delete: true, approve: true };
 const READ_ONLY = { view: true, create: false, edit: false, delete: false, approve: false };
@@ -738,7 +739,8 @@ export function generateDocNumber(key) {
   const numStr = String(cfg.nextNumber).padStart(cfg.padding || 4, '0');
   cfg.nextNumber += 1;
   const year = new Date().getFullYear();
-  return cfg.includeYear ? `${cfg.prefix}${cfg.separator}${year}${cfg.separator}${numStr}` : `${cfg.prefix}${cfg.separator}${numStr}`;
+  const randomSuffix = key === 'receipt' ? `-${randomBytes(5).toString('hex').toUpperCase()}` : '';
+  return `${cfg.includeYear ? `${cfg.prefix}${cfg.separator}${year}${cfg.separator}${numStr}` : `${cfg.prefix}${cfg.separator}${numStr}`}${randomSuffix}`;
 }
 
 export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, narration, createdBy, branchId }) {
@@ -749,23 +751,19 @@ export function postVoucher({ type, debitLedgerName, creditLedgerName, amount, n
   const amt = roundMoney(amount);
   if (amt <= 0) return null;
   const year = new Date().getFullYear();
-  const voucherPrefix = `JV/${year}/`;
+  const branchToken = activeBranchId.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'BR';
+  const voucherPrefix = `JV/${year}/${branchToken}/`;
   const scopedVoucherNumbers = new Set((db.vouchers || [])
     .filter((existing) => String(existing.branchId || 'BR-1') === activeBranchId
       && (existing.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === bookType)
     .map((existing) => String(existing.voucherNo || '')));
-  let seq = Math.max(100, ...(Array.from(scopedVoucherNumbers)
-    .map((voucherNo) => {
-      if (!voucherNo.startsWith(voucherPrefix)) return 100;
-      const suffix = voucherNo.slice(voucherPrefix.length);
-      return /^\d+$/.test(suffix) ? Number(suffix) : 100;
-    })));
+  let voucherNo;
   do {
-    seq += 1;
-  } while (scopedVoucherNumbers.has(`${voucherPrefix}${seq}`));
+    voucherNo = `${voucherPrefix}${Date.now()}-${randomBytes(6).toString('hex')}`;
+  } while (scopedVoucherNumbers.has(voucherNo));
   const voucher = {
-    id: `JV-${Date.now()}-${seq}`,
-    voucherNo: `${voucherPrefix}${seq}`,
+    id: `JV-${randomBytes(12).toString('hex')}`,
+    voucherNo,
     branchId: activeBranchId,
     bookType,
     date: new Date().toISOString().slice(0, 10),
