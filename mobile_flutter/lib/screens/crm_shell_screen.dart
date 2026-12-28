@@ -219,7 +219,8 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
   bool _loading = true;
   int _queueCount = 0;
   Map<String, dynamic>? _selectedLoan;
-  String _demandDate = DateTime.now().toIso8601String().substring(0, 10);
+  String _demandFromDate = DateTime.now().toIso8601String().substring(0, 10);
+  String _demandToDate = DateTime.now().toIso8601String().substring(0, 10);
   String _demandFilter = 'all'; // 'all' | 'paid' | 'unpaid'
 
   bool get _isAdmin => _adminRoles.contains(widget.user['roleSlug']?.toString());
@@ -791,7 +792,10 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
       for (final rawInst in schedule) {
         if (rawInst is! Map) continue;
         final dueDate = rawInst['dueDate']?.toString() ?? '';
-        if (dueDate.length < 10 || dueDate.substring(0, 10) != _demandDate) continue;
+        if (dueDate.length < 10) continue;
+        final dueDay = dueDate.substring(0, 10);
+        if (dueDay.compareTo(_demandFromDate) < 0 ||
+            dueDay.compareTo(_demandToDate) > 0) continue;
         final demandAmt = (rawInst['emiAmount'] is num)
             ? (rawInst['emiAmount'] as num).toDouble()
             : (double.tryParse(rawInst['emiAmount']?.toString() ?? '0') ?? 0);
@@ -841,7 +845,7 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Day-wise EMI demand with Paid and Non-Paid filters',
+          'EMI demand between selected dates with Paid and Non-Paid filters',
           style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 12),
@@ -850,7 +854,7 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () async {
-                  final initial = DateTime.tryParse(_demandDate) ?? DateTime.now();
+                  final initial = DateTime.tryParse(_demandFromDate) ?? DateTime.now();
                   final picked = await showDatePicker(
                     context: context,
                     initialDate: initial,
@@ -858,28 +862,69 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
                     lastDate: DateTime(2035),
                   );
                   if (picked != null && mounted) {
-                    setState(() => _demandDate = picked.toIso8601String().substring(0, 10));
+                    final pickedIso = picked.toIso8601String().substring(0, 10);
+                    setState(() {
+                      _demandFromDate = pickedIso;
+                      if (_demandToDate.compareTo(pickedIso) < 0) {
+                        _demandToDate = pickedIso;
+                      }
+                    });
                   }
                 },
                 icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                label: Text(_demandDate),
+                label: Text('From $_demandFromDate'),
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: () => setState(() => _demandDate = todayIso),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final initial = DateTime.tryParse(_demandToDate) ?? DateTime.now();
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: initial,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2035),
+                  );
+                  if (picked != null && mounted) {
+                    final pickedIso = picked.toIso8601String().substring(0, 10);
+                    setState(() {
+                      _demandToDate = pickedIso;
+                      if (_demandFromDate.compareTo(pickedIso) > 0) {
+                        _demandFromDate = pickedIso;
+                      }
+                    });
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                label: Text('To $_demandToDate'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                ),
               ),
-              child: const Text('Today'),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ElevatedButton(
+            onPressed: () => setState(() {
+              _demandFromDate = todayIso;
+              _demandToDate = todayIso;
+            }),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2563EB),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            ),
+            child: const Text('Today'),
+          ),
         ),
         const SizedBox(height: 10),
         Row(
