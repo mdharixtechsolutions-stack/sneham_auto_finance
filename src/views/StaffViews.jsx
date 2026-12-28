@@ -59,7 +59,7 @@ function buildDefaultPerms(roles, roleSlug) {
   return out;
 }
 
-export default function StaffViews({ activeView = 'staff-details', data, onRefresh, onToast, onRequireAuth }) {
+export default function StaffViews({ activeView = 'staff-details', data, currentUser, onRefresh, onToast, onRequireAuth }) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [attDateFilter, setAttDateFilter] = useState('');
@@ -403,7 +403,14 @@ export default function StaffViews({ activeView = 'staff-details', data, onRefre
                             icon: u.isLocked ? Unlock : Lock,
                             onClick: () => toggleLock(u),
                           },
-                          u.roleSlug !== 'superadmin' && { label: 'Delete', icon: Trash2, danger: true, onClick: () => setDeleteTarget(u) },
+                          {
+                            label: u.id === currentUser?.id ? 'Delete (signed in)' : 'Delete',
+                            icon: Trash2,
+                            danger: true,
+                            disabled: u.id === currentUser?.id,
+                            title: u.id === currentUser?.id ? 'Sign in with another administrator account to remove this staff member.' : undefined,
+                            onClick: () => setDeleteTarget(u),
+                          },
                         ]}
                       />
                     </td>
@@ -859,10 +866,21 @@ export default function StaffViews({ activeView = 'staff-details', data, onRefre
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Delete Staff Member"
-        message={`Remove "${deleteTarget?.fullName}" (${deleteTarget?.employeeCode}) from the staff directory?`}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDeleteStaff}
-      />
+      >
+        <div className="space-y-3 text-sm text-slate-700">
+          <p>Delete this staff account and remove it from the staff directory?</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <dt className="font-semibold text-slate-500">Employee</dt><dd className="font-semibold text-slate-900">{deleteTarget?.fullName || '—'}</dd>
+            <dt className="font-semibold text-slate-500">Code / ID</dt><dd className="font-mono text-slate-900">{deleteTarget?.employeeCode || '—'} / {deleteTarget?.id || '—'}</dd>
+            <dt className="font-semibold text-slate-500">Username</dt><dd className="text-slate-900">{deleteTarget?.username || '—'}</dd>
+            <dt className="font-semibold text-slate-500">Role</dt><dd className="text-slate-900">{formatLabel(deleteTarget?.roleSlug || '')}</dd>
+            <dt className="font-semibold text-slate-500">Branch</dt><dd className="text-slate-900">{branchName(deleteTarget?.branchId)}</dd>
+            <dt className="font-semibold text-slate-500">Contact</dt><dd className="break-all text-slate-900">{deleteTarget?.email || '—'}{deleteTarget?.phone ? ` · ${deleteTarget.phone}` : ''}</dd>
+          </dl>
+        </div>
+      </ConfirmModal>
     </div>
   );
 }

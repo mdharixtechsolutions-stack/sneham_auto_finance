@@ -42,7 +42,7 @@ export function Modal({ open, title, subtitle, onClose, maxWidth = 'max-w-3xl', 
   );
 }
 
-export function ConfirmModal({ open, title = 'Confirm Delete', message, onCancel, onConfirm, confirmLabel = 'Delete' }) {
+export function ConfirmModal({ open, title = 'Confirm Delete', message, children, onCancel, onConfirm, confirmLabel = 'Delete' }) {
   if (!open) return null;
   return (
     <Modal
@@ -60,7 +60,7 @@ export function ConfirmModal({ open, title = 'Confirm Delete', message, onCancel
         </>
       }
     >
-      <p className="text-sm text-slate-700 leading-relaxed">{message}</p>
+      {children || <p className="text-sm text-slate-700 leading-relaxed">{message}</p>}
     </Modal>
   );
 }
@@ -132,15 +132,17 @@ export function ActionMenu({ items = [] }) {
               <button
                 key={item.label}
                 type="button"
+                disabled={Boolean(item.disabled)}
+                title={item.title}
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpen(false);
                   item.onClick?.();
                 }}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold transition-colors ${item.disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'} ${
                   item.danger
-                    ? 'text-rose-700 hover:bg-rose-50'
-                    : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                    ? `text-rose-700 ${item.disabled ? '' : 'hover:bg-rose-50'}`
+                    : `text-slate-700 ${item.disabled ? '' : 'hover:bg-blue-50 hover:text-blue-700'}`
                 }`}
               >
                 {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}

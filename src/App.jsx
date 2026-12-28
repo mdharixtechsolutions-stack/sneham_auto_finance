@@ -584,6 +584,7 @@ export default function App() {
 
     const commonProps = {
       data,
+      currentUser: data?.user,
       t,
       onRefresh: fetchState,
       onToast: showToast,

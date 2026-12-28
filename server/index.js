@@ -2796,7 +2796,11 @@ app.delete('/api/staff/:id', authenticate, requireRoles('superadmin', 'admin'), 
   const db = getState();
   const u = db.users.find((x) => x.id === req.params.id);
   if (!u) return res.status(404).json({ error: 'Staff not found.' });
-  if (u.roleSlug === 'superadmin') return res.status(400).json({ error: 'Cannot delete primary Superadmin.' });
+  if (String(req.user?.id) === String(u.id)) return res.status(400).json({ error: 'You cannot delete the account currently signed in.' });
+  if (u.roleSlug === 'superadmin' && db.users.filter((x) => x.roleSlug === 'superadmin').length <= 1) {
+    return res.status(400).json({ error: 'Cannot delete the last Superadmin account.' });
+  }
+  logAudit(req.user, { moduleKey: 'staff', action: 'DELETE', entity: u.employeeCode || u.id, details: `Deleted staff ${u.fullName} (${u.username || u.email || u.id})` });
   db.users = db.users.filter((x) => x.id !== req.params.id);
   if (!await persistCrudState(res)) return;
   res.json({ ok: true });
