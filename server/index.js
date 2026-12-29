@@ -2610,6 +2610,82 @@ app.post('/api/loans/:id/foreclose', authenticate, authorize('billing', 'create'
   res.json({ receipt, loan, quote });
 });
 
+app.get('/api/reports/ptp-followup', authenticate, authorize('pending', 'view'), async (req, res) => {
+  try {
+    const inputDate = String(req.query.date || '').trim();
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const date = inputDate || today;
+    if (!isValidIsoDate(date)) return res.status(400).json({ error: 'date must be a valid YYYY-MM-DD value.' });
+    const isAdmin = ['admin', 'superadmin'].includes(req.user.roleSlug);
+    const requestedBranch = String(req.query.branch_id || '').trim();
+    const branchId = isAdmin && requestedBranch ? requestedBranch : req.scope.branchId;
+    if (!req.user.allowedBranchIds.includes(branchId)) return res.status(403).json({ error: 'The selected branch is not available to this account.' });
+
+    const where = ["f.collection_name = 'followups'", 'f.branch_id = ?', 'f.book_type = ?', "JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.ptpDate')) = ?"];
+    const values = [branchId, req.scope.bookType, date];
+    const status = String(req.query.status || '').trim();
+    const search = String(req.query.search || '').trim();
+    if (status) { where.push("JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.status')) = ?"); values.push(status); }
+    if (search) {
+      const like = '%' + search + '%';
+      where.push("(COALESCE(c.full_name, '') LIKE ? OR COALESCE(c.phone, '') LIKE ? OR COALESCE(l.loan_no, '') LIKE ? OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.notes')), '') LIKE ? OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.remarks')), '') LIKE ?)");
+      values.push(like, like, like, like, like);
+    }
+    const [rows] = await pool.execute(
+      `SELECT f.record_id AS id, c.full_name AS customer_name, c.phone AS phone, l.loan_no AS loan_no,
+        JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.ptpDate')) AS ptp_date,
+        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.followUpDate')), ''), LEFT(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.createdAt')), 10), '') AS follow_up_date,
+        CAST(COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.ptpAmount')), ''), '0') AS DECIMAL(16,2)) AS ptp_amount,
+        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.status')), ''), 'promised') AS status,
+        COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.remarks')), ''), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.notes')), ''), '') AS remarks,
+        COALESCE(NULLIF(u.full_name, ''), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.assignedStaff')), ''), NULLIF(JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.createdBy')), ''), '') AS assigned_staff,
+        c.payload AS customer_details, l.payload AS loan_details
+      FROM app_data f
+      INNER JOIN loans l ON l.id = JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.loanId')) AND l.branch_id = f.branch_id AND l.book_type = f.book_type
+      INNER JOIN customers c ON c.id = l.customer_id AND c.branch_id = l.branch_id AND c.book_type = l.book_type
+      LEFT JOIN users u ON u.id = JSON_UNQUOTE(JSON_EXTRACT(f.payload, '$.assignedStaffId')) AND u.branch_id = f.branch_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY ptp_date DESC, follow_up_date DESC, f.record_id DESC`,
+      values,
+    );
+    res.json({
+      date, branch_id: branchId, totalCount: rows.length,
+      totalPtpAmount: rows.reduce((total, row) => total + (Number(row.ptp_amount) || 0), 0),
+      rows: rows.map((row) => ({ ...row, ptp_amount: Number(row.ptp_amount) || 0, customer_details: parseJsonPayload(row.customer_details), loan_details: parseJsonPayload(row.loan_details) })),
+    });
+  } catch (error) {
+    console.error('PTP follow-up report failed:', error);
+    res.status(500).json({ error: 'Unable to load PTP follow-up report.' });
+  }
+});
+
+app.patch('/api/reports/ptp-followup/:id', authenticate, authorize('pending', 'edit'), (req, res) => {
+  const validStatuses = new Set(['promised', 'contacted', 'no_answer', 'escalated', 'followup', 'paid', 'broken_promise', 'rescheduled']);
+  const status = String(req.body?.status || '').trim();
+  const remarks = String(req.body?.remarks || '').trim();
+  if (!validStatuses.has(status)) return res.status(400).json({ error: 'Choose a valid PTP status.' });
+  if (remarks.length > 1000) return res.status(400).json({ error: 'Remarks must be 1000 characters or fewer.' });
+  const isAdmin = ['admin', 'superadmin'].includes(req.user.roleSlug);
+  const requestedBranch = String(req.body?.branch_id || '').trim();
+  const branchId = isAdmin && requestedBranch ? requestedBranch : req.scope.branchId;
+  if (!req.user.allowedBranchIds.includes(branchId)) return res.status(403).json({ error: 'The selected branch is not available to this account.' });
+  const db = getState();
+  const followup = (db.followups || []).find((item) => String(item.id) === String(req.params.id));
+  if (!followup) return res.status(404).json({ error: 'PTP follow-up not found.' });
+  const loan = (db.loans || []).find((item) => String(item.id) === String(followup.loanId));
+  if (String(followup.branchId || loan?.branchId || '') !== branchId || (followup.bookType || 'accounted') !== req.scope.bookType) {
+    return res.status(404).json({ error: 'PTP follow-up not found in this branch and book.' });
+  }
+  followup.status = status;
+  followup.remarks = remarks;
+  followup.notes = remarks;
+  followup.updatedAt = new Date().toISOString();
+  followup.updatedBy = req.user.fullName;
+  persistState();
+  res.json({ followup });
+});
+
 app.post('/api/followups', authenticate, authorize('pending', 'create'), (req, res) => {
   const db = getState();
   const { loanId, channel = 'call', ptpDate = null, ptpAmount = 0, status = 'promised', notes = '' } = req.body || {};

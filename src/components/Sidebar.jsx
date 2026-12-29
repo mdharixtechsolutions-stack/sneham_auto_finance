@@ -64,6 +64,7 @@ export const NAV_ITEMS = [
     icon: BarChart3,
     children: [
       { id: 'reports-demand-collection', labelKey: 'demandCollectionReport' },
+      { id: 'reports-ptp-followup', label: 'PTP Follow-Up Report' },
       { id: 'reports-today-collections', labelKey: 'todayCollectionsReport' },
       { id: 'reports-active', labelKey: 'activeLoanReport' },
       { id: 'reports-closed', labelKey: 'closedLoanReport' },
@@ -281,7 +282,7 @@ export default function Sidebar({
                               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium'
                           }`}
                         >
-                          {t(child.labelKey)}
+                          {child.label || t(child.labelKey)}
                         </button>
                       );
                     })}

@@ -38,6 +38,7 @@ import PendingListViews from './views/PendingListViews.jsx';
 import FieldRouteMapView from './views/FieldRouteMapView.jsx';
 import RiskAndOpsViews from './views/RiskAndOpsViews.jsx';
 import ReportsViews from './views/ReportsViews.jsx';
+import PtpFollowupReport from './views/PtpFollowupReport.jsx';
 import AccountsViews from './views/AccountsViews.jsx';
 import StaffViews from './views/StaffViews.jsx';
 import SettingsViews from './views/SettingsViews.jsx';
@@ -416,13 +417,15 @@ export default function App() {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
-  const handleNavigate = (viewId) => {
+  const handleNavigate = (viewId, query = {}) => {
     setFullViewLoanId(null);
     if (typeof window !== 'undefined') {
-      const nextPath = viewIdToPath(viewId);
-      if (window.location.pathname !== nextPath) {
-        window.history.pushState({ viewId }, '', nextPath);
-      }
+      const params = new URLSearchParams();
+      Object.entries(query || {}).forEach(([key, value]) => { if (value !== undefined && value !== null && String(value) !== '') params.set(key, String(value)); });
+      const basePath = viewIdToPath(viewId);
+      const suffix = params.toString();
+      const nextPath = basePath + (suffix ? '?' + suffix : '');
+      if (window.location.pathname + window.location.search !== nextPath) window.history.pushState({ viewId, query }, '', nextPath);
     }
     setActiveView(viewId);
     if (viewId.includes('-')) {
@@ -647,6 +650,7 @@ export default function App() {
     if (activeView.startsWith('pending-')) {
       return <PendingListViews {...commonProps} activeView={activeView} />;
     }
+    if (activeView === 'reports-ptp-followup') return <PtpFollowupReport {...commonProps} />;
     if (activeView.startsWith('reports-')) {
       return <ReportsViews {...commonProps} activeView={activeView} />;
     }

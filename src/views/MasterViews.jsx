@@ -136,12 +136,12 @@ export default function MasterViews({ activeView, data, onRefresh, onToast, onRe
       <PageHeader
         title={meta.title}
         subtitle={meta.subtitle}
-        actions={
+        actions={activeView === 'master-branches' ? null : (
           <button type="button" onClick={openCreate} className={primaryBtnCls}>
             <Plus className="w-4 h-4" />
             Create New
           </button>
-        }
+        )}
       />
 
       <SectionCard

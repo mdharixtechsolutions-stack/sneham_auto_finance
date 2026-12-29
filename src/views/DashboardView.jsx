@@ -346,7 +346,7 @@ export default function DashboardView({ data, roleView, t, onNavigate, onOpenRec
             icon={CalendarClock}
             illustrationSrc={todayFollowupImage}
             theme="amber"
-            onClick={() => onNavigate('pending-map')}
+            onClick={() => onNavigate('reports-ptp-followup', { date: todayStr, branch_id: data.activeBranchId })}
           />
           <KpiCard
             label="Today's Demand"

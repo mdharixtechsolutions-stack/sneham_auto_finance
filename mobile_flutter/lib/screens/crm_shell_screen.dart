@@ -2051,13 +2051,126 @@ class _CrmShellScreenState extends State<CrmShellScreen> {
     );
   }
 
+  String _customerDetailLabel(String key) {
+    final spaced = key
+        .replaceAllMapped(
+          RegExp(r'([a-z0-9])([A-Z])'),
+          (match) => match[1].toString() + ' ' + match[2].toString(),
+        )
+        .replaceAll('_', ' ')
+        .trim();
+    if (spaced.isEmpty) return key;
+    return spaced[0].toUpperCase() + spaced.substring(1);
+  }
+
+  String _customerDetailValue(dynamic value) {
+    if (value == null) return '—';
+    if (value is bool) return value ? 'Yes' : 'No';
+    if (value is List) {
+      return value.isEmpty ? '—' : value.map((item) => item.toString()).join(', ');
+    }
+    if (value is Map) {
+      return value.isEmpty
+          ? '—'
+          : value.entries
+              .map((entry) => entry.key.toString() + ': ' + entry.value.toString())
+              .join(' · ');
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? '—' : text;
+  }
+
+  void _showCustomerDetails(Map<String, dynamic> customer) {
+    final customerId = customer['id']?.toString() ?? '';
+    final linkedLoans = _listOf('loans')
+        .where((loan) => loan['customerId']?.toString() == customerId)
+        .toList();
+    const hiddenFields = {'payload', 'branchId', 'bookType', 'createdAt', 'updatedAt', 'createdBy'};
+    final fields = customer.entries
+        .where((entry) => !hiddenFields.contains(entry.key) && entry.value != null)
+        .toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFFF4F7FB),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.92,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Customer details', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  IconButton(
+                    tooltip: 'Close customer details',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Text(
+                (customer['fullName'] ?? customer['name'] ?? 'Customer').toString(),
+                style: const TextStyle(color: Color(0xFF1D4ED8), fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final field in fields)
+                      _recordCard(
+                        _customerDetailLabel(field.key),
+                        '',
+                        _customerDetailValue(field.value),
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Loans (' + linkedLoans.length.toString() + ')',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    if (linkedLoans.isEmpty)
+                      const Text(
+                        'No loan records for this customer.',
+                        style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                      )
+                    else
+                      for (final loan in linkedLoans)
+                        _recordCard(
+                          (loan['loanNo'] ?? loan['id'] ?? 'Loan').toString(),
+                          (loan['loanType'] ?? '').toString(),
+                          (loan['status'] ?? '').toString() + ' · ' + _money(loan['emiAmount']),
+                        ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildGenericRow(Map<String, dynamic> item) {
     final customersById = _customersById;
     if (_screen == 'customers') {
-      return _recordCard(
-        (item['fullName'] ?? item['name'] ?? 'Customer').toString(),
-        '${item['phone'] ?? 'No phone'} · ${item['id'] ?? ''}',
-        '${item['city'] ?? item['area'] ?? ''}${item['status'] != null ? ' · ${item['status']}' : ''}',
+      final location = (item['city'] ?? item['area'] ?? '').toString();
+      final status = item['status']?.toString();
+      return InkWell(
+        onTap: () => _showCustomerDetails(item),
+        borderRadius: BorderRadius.circular(14),
+        child: _recordCard(
+          (item['fullName'] ?? item['name'] ?? 'Customer').toString(),
+          (item['phone'] ?? 'No phone').toString() + ' · ' + (item['id'] ?? '').toString(),
+          location + (status == null ? '' : ' · ' + status),
+        ),
       );
     }
     if (_screen == 'billing') {
