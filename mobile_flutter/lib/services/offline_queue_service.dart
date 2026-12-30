@@ -208,7 +208,7 @@ class OfflineQueueService {
   }
 
   static Future<AppUpdateInfo> checkForAppUpdate() async {
-    var installedVersion = '2.1.0';
+    var installedVersion = '2.1.1';
     try {
       final pkg = await PackageInfo.fromPlatform();
       if (pkg.version.isNotEmpty) installedVersion = pkg.version;
