@@ -112,6 +112,26 @@ function parseJsonPayload(value) {
   return JSON.parse(value);
 }
 
+function generateCustomerCode(customers, branchId, bookType) {
+  const normalizedBookType = bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
+  const scopedCodes = new Set((customers || [])
+    .filter((customer) => String(customer.branchId || '') === String(branchId || '')
+      && (customer.bookType === 'unaccounted' ? 'unaccounted' : 'accounted') === normalizedBookType)
+    .map((customer) => String(customer.code || '').trim().toUpperCase())
+    .filter(Boolean));
+  const numericCodes = [...scopedCodes]
+    .map((code) => /^C-(\d+)$/.exec(code))
+    .filter(Boolean)
+    .map((match) => Number(match[1]));
+  let sequence = Math.max(1000, ...numericCodes) + 1;
+  let code = `C-${sequence}`;
+  while (scopedCodes.has(code.toUpperCase())) {
+    sequence += 1;
+    code = `C-${sequence}`;
+  }
+  return code;
+}
+
 async function validateScopedLoanImport(connection, rawRows, scope, defaultLoanType) {
   if (!Array.isArray(rawRows) || rawRows.length === 0 || rawRows.length > 500) {
     return validateLoanImportRows(rawRows, { defaultLoanType });
@@ -778,8 +798,10 @@ app.post('/api/customers', authenticate, authorize('customer', 'create'), (req, 
   };
   Object.keys(fieldErrors).forEach((key) => { if (!fieldErrors[key]) delete fieldErrors[key]; });
   if (Object.keys(fieldErrors).length) return res.status(400).json({ error: 'Check the customer identity details.', fieldErrors });
+  const branchId = b.branchId || req.scope.branchId || getDefaultBranchId(db);
+  const bookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
   const cust = {
-    id: nextCustomerId(), branchId: b.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
+    id: nextCustomerId(), branchId, bookType, code: generateCustomerCode(db.customers, branchId, bookType),
     locationId: b.locationId || 'LOC-1', fullName: String(b.fullName).trim(), phone: b.phone,
     createdAt: new Date().toISOString(),
     state: b.state || '', district: b.district || '', city: b.city || 'Chennai',
@@ -1179,6 +1201,8 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
   // Support "New Customer" auto-creation directly inside Loan Entry
   if (b.customerMode === 'new' && b.newCustomer?.fullName && b.newCustomer?.phone) {
     const nc = b.newCustomer;
+    const branchId = b.branchId || req.scope.branchId || getDefaultBranchId(db);
+    const bookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
     const identityErrors = {
       phone: validateIndianMobile(nc.phone, { required: true }),
       aadhaar: validateAadhaar(nc.aadhaar),
@@ -1195,8 +1219,9 @@ app.post('/api/loans', authenticate, authorize('loans', 'create'), (req, res) =>
       && !db.customers.some((customer) => customer.id === reservedCustomerId);
     createdCustomer = {
       id: canUseReservedId ? reservedCustomerId : nextCustomerId(),
-      branchId: b.branchId || getDefaultBranchId(getState()),
-      code: `C-${1001 + db.customers.length}`,
+      branchId,
+      bookType,
+      code: generateCustomerCode(db.customers, branchId, bookType),
       locationId: b.locationId || 'LOC-1',
       fullName: String(nc.fullName).trim(),
       phone: nc.phone,
@@ -1879,8 +1904,10 @@ app.post('/api/fds', authenticate, authorize('loans', 'create'), (req, res) => {
   let createdCustomer = null;
   if (b.customerMode === 'new' && b.newCustomer?.fullName && b.newCustomer?.phone) {
     const nc = b.newCustomer;
+    const branchId = b.branchId || req.scope.branchId || getDefaultBranchId(db);
+    const bookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
     createdCustomer = {
-      id: nextCustomerId(), branchId: b.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId, bookType, code: generateCustomerCode(db.customers, branchId, bookType),
       locationId: b.locationId || 'LOC-1', fullName: nc.fullName, phone: nc.phone,
       city: nc.city || 'Chennai', address: nc.address || '', occupation: nc.occupation || 'Depositor',
       monthlyIncome: Number(nc.monthlyIncome) || 40000, aadhaar: nc.aadhaar || '', pan: nc.pan || '', dl: '',
@@ -3665,8 +3692,10 @@ app.post('/api/import/customers', authenticate, authorize('customer', 'create'),
       invalidRows.push({ row: index + 2, fieldErrors });
       continue;
     }
+    const branchId = r.branchId || req.scope.branchId || getDefaultBranchId(db);
+    const bookType = req.scope.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
     db.customers.unshift({
-      id: nextCustomerId(), branchId: r.branchId || getDefaultBranchId(getState()), code: `C-${1001 + db.customers.length}`,
+      id: nextCustomerId(), branchId, bookType, code: generateCustomerCode(db.customers, branchId, bookType),
       locationId: r.locationId || 'LOC-1', fullName: String(r.fullName).trim(), phone: String(r.phone).trim(),
       createdAt: new Date().toISOString(), state: String(r.state || ''), district: String(r.district || ''),
       city: String(r.city || 'Chennai'), place: String(r.place || ''), area: String(r.area || ''),

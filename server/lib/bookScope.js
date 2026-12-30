@@ -154,6 +154,45 @@ export function normalizeBusinessState(state, defaultScope = {}) {
   const customersById = new Map((state.customers || []).map((customer) => [String(customer.id), customer]));
   let changed = scopeLedgerBooks(state, fallbackBranchId, fallbackBookType);
 
+  // Older customer-code generation used the global customer count, which can
+  // create duplicate codes inside a branch/book after deletes or imports.
+  // Repair those records before MySQL rewrites the customers table.
+  const customerCodesByScope = new Map();
+  const nextCustomerCodeByScope = new Map();
+  for (const customer of state.customers || []) {
+    const bookType = customer.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
+    const scopeKey = `${String(customer.branchId || '')}|${bookType}`;
+    const numericCode = /^C-(\d+)$/i.exec(String(customer.code || '').trim());
+    if (!numericCode) continue;
+    nextCustomerCodeByScope.set(
+      scopeKey,
+      Math.max(nextCustomerCodeByScope.get(scopeKey) || 1001, Number(numericCode[1]) + 1),
+    );
+  }
+  for (const customer of state.customers || []) {
+    const bookType = customer.bookType === 'unaccounted' ? 'unaccounted' : 'accounted';
+    const scopeKey = `${String(customer.branchId || '')}|${bookType}`;
+    if (!customerCodesByScope.has(scopeKey)) customerCodesByScope.set(scopeKey, new Set());
+    if (!nextCustomerCodeByScope.has(scopeKey)) nextCustomerCodeByScope.set(scopeKey, 1001);
+    const usedCodes = customerCodesByScope.get(scopeKey);
+    const originalCode = String(customer.code || '').trim();
+    if (!originalCode || !usedCodes.has(originalCode.toUpperCase())) {
+      if (originalCode) usedCodes.add(originalCode.toUpperCase());
+      continue;
+    }
+
+    let sequence = nextCustomerCodeByScope.get(scopeKey);
+    let replacement = `C-${sequence}`;
+    while (usedCodes.has(replacement.toUpperCase())) {
+      sequence += 1;
+      replacement = `C-${sequence}`;
+    }
+    customer.code = replacement;
+    usedCodes.add(replacement.toUpperCase());
+    nextCustomerCodeByScope.set(scopeKey, sequence + 1);
+    changed = true;
+  }
+
   for (const collection of BUSINESS_COLLECTIONS) {
     if (!Array.isArray(state[collection])) continue;
     for (const record of state[collection]) {
